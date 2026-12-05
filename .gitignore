@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# imagens de personagens da Brincolar nunca entram neste repositório público
+*.brincolar
+testes/saida/
+personagens/

@@ -1,0 +1,185 @@
+"""Teste de ponta a ponta no Chrome sem tela.
+
+Uso: python3 testes/teste_fluxo.py <pasta_com_as_3_poses> <prefixo> <pasta_de_saida>
+Ex.: python3 testes/teste_fluxo.py ~/personagens CAPIRELLA /tmp/saida
+As imagens dos personagens NÃO ficam no repositório (são da Brincolar); passe a pasta por argumento.
+"""
+import os, sys, json, zipfile
+from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(__file__))
+from base import servidor
+
+pasta, prefixo, saida = sys.argv[1], sys.argv[2], sys.argv[3]
+os.makedirs(saida, exist_ok=True)
+arquivos = [os.path.join(pasta, f'{prefixo}_{p}.png') for p in ('FRENTE', 'LADO', 'COSTA')]
+erros = []
+
+
+def foto(page, nome):
+    page.screenshot(path=os.path.join(saida, nome + '.png'))
+
+
+def tela(page, x, y):
+    """coordenada do documento -> coordenada da página"""
+    return page.evaluate("""([x, y]) => {
+        const v = window.__rb.ctx.visao; const r = v.canvas.getBoundingClientRect();
+        const t = v.docParaTela(x, y); return [r.left + t.x, r.top + t.y]; }""", [x, y])
+
+
+with servidor() as url, sync_playwright() as p:
+    nav = p.chromium.launch()
+    page = nav.new_page(viewport={'width': 1500, 'height': 920}, accept_downloads=True)
+    page.on('console', lambda m: erros.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: erros.append(str(e)))
+    page.goto(url)
+    page.wait_for_timeout(800)
+    foto(page, '01_inicio')
+
+    # importar as 3 poses de uma vez
+    with page.expect_file_chooser() as fc:
+        page.click('text=Importar poses…')
+    fc.value.set_files(arquivos)
+    for i in range(3):
+        page.wait_for_selector('.dialogo', timeout=10000)
+        page.wait_for_timeout(1500)
+        if i == 0:
+            foto(page, '02_dialogo_fundo')
+            page.select_option('.dialogo select >> nth=1', 'magenta')
+            page.wait_for_timeout(300)
+            foto(page, '02b_dialogo_magenta')
+        page.click('.dialogo button.principal')
+        page.wait_for_timeout(800)
+    page.evaluate("window.__rb.cmd && null")
+    # voltar para a frente
+    page.click('.aba >> text=Frente')
+    page.wait_for_timeout(500)
+    foto(page, '03_frente_importada')
+    info = page.evaluate("""() => window.__rb.estado.projeto.poses.map(p => [p.id, p.camadas.map(c => c.nome)])""")
+    print('poses:', info, 'nome:', page.evaluate('window.__rb.estado.projeto.nome'))
+
+    # limites do desenho na frente (para escolher onde contornar)
+    lim = page.evaluate("""() => { const c = window.__rb.estado.projeto.poses[0].camadas.at(-1).canvas;
+        const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let x0=1e9,y0=1e9,x1=-1,y1=-1;
+        for (let y=0;y<c.height;y++) for (let x=0;x<c.width;x++) if (d[(y*c.width+x)*4+3]>20){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+        return [x0,y0,x1,y1]; }""")
+    print('limites frente:', lim)
+    json.dump({'limites': lim}, open(os.path.join(saida, 'info.json'), 'w'))
+
+    # ---------- caneta Bézier: contornar o braço (de quem olha: direito) ----------
+    page.keyboard.press('b')
+    pts = [(625, 480), (717, 500), (770, 671), (750, 770), (691, 776), (651, 697), (625, 618)]
+    for i, (x, y) in enumerate(pts):
+        sx, sy = tela(page, x, y)
+        if i == 2:  # um nó curvo: clicar e arrastar
+            page.mouse.move(sx, sy); page.mouse.down(); page.mouse.move(sx + 15, sy + 25, steps=4); page.mouse.up()
+        else:
+            page.mouse.click(sx, sy)
+        page.wait_for_timeout(60)
+    sx, sy = tela(page, *pts[0])
+    page.mouse.click(sx, sy)  # fecha no primeiro nó
+    page.wait_for_timeout(300)
+    # entortar um segmento puxando a linha
+    mx, my = tela(page, (625 + 717) / 2, (480 + 500) / 2)
+    page.mouse.move(mx, my); page.mouse.down(); page.mouse.move(mx, my - 20, steps=4); page.mouse.up()
+    page.wait_for_timeout(200)
+    foto(page, '04_bezier')
+    cam = page.evaluate("() => { const p = window.__rb.estado.projeto.poses[0]; return p.caminhos.map(c => [c.nome, c.nos.length, c.fechado]); }")
+    print('caminhos:', cam)
+    assert cam and cam[0][1] == 7 and cam[0][2], 'caminho deveria ter 7 nós e estar fechado'
+
+    # ---------- região -> peça ----------
+    page.click('text=Transformar em peça…')
+    page.wait_for_selector('.dialogo')
+    page.fill('.dialogo input[list=nomes-sugeridos]', 'braço dir')
+    sel_pai = page.locator('.dialogo select').last
+    sel_pai.select_option(label='base')
+    page.wait_for_timeout(200)
+    foto(page, '05_dialogo_peca')
+    page.click('.dialogo button.principal')
+    page.wait_for_timeout(1500)
+    camadas = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.map(c => [c.nome, c.paiId ? 'filho' : '-'])")
+    print('camadas após peça:', camadas)
+    assert any(n == 'braço dir' for n, _ in camadas)
+
+    # ---------- pivô e prévia do rig ----------
+    page.keyboard.press('a')
+    sx, sy = tela(page, 668, 505)
+    page.mouse.click(sx, sy)
+    page.wait_for_timeout(200)
+    page.click('button:has-text("Prévia do rig")')
+    page.wait_for_timeout(300)
+    ax, ay = tela(page, 740, 740)
+    page.mouse.move(ax, ay); page.mouse.down(); page.mouse.move(ax + 90, ay - 60, steps=8); page.mouse.up()
+    page.wait_for_timeout(300)
+    rot = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.find(c => c.nome === 'braço dir').rotacaoTeste")
+    print('rotação de teste:', rot)
+    foto(page, '06_rig')
+    page.click('.doca-aba:has-text("Rig")')
+    page.wait_for_timeout(200)
+    foto(page, '06b_aba_rig')
+    page.click('button:has-text("Prévia do rig")')
+    page.wait_for_timeout(200)
+
+    # ---------- pincel numa camada nova ----------
+    page.keyboard.press('Shift+Control+N')
+    page.keyboard.press('p')
+    x0, y0 = tela(page, 300, 300)
+    page.mouse.move(x0, y0); page.mouse.down()
+    for k in range(30):
+        page.mouse.move(x0 + k * 6, y0 + (k % 10) * 3)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    pix = page.evaluate("""() => { const c = window.__rb.estado.projeto.poses[0].camadas.find(c => c.nome.startsWith('desenho')).canvas;
+        const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for (let i=3;i<d.length;i+=4) if (d[i]>0) n++; return n; }""")
+    print('pixels pintados:', pix)
+    assert pix > 200
+    n_antes = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.length")
+    page.keyboard.press('Control+z')
+    page.keyboard.press('Control+z')
+    page.wait_for_timeout(200)
+    n_depois = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.length")
+    print('camadas antes/depois de 2x desfazer:', n_antes, n_depois)
+    assert n_depois == n_antes - 1
+
+    # ---------- duplicar para trás (pose de lado) ----------
+    page.click('.aba >> text=Lado')
+    page.wait_for_timeout(300)
+    page.evaluate("() => { const r = window.__rb; r.estado.camadaId = r.estado.projeto.poses[1].camadas.at(-1).id; }")
+    page.click('button:has-text("Para trás…")')
+    page.wait_for_selector('.dialogo')
+    page.click('.dialogo button.principal')
+    page.wait_for_timeout(600)
+    page.keyboard.press('Enter')
+    foto(page, '07_lado_duplicado')
+
+    # ---------- espelhar pose ----------
+    page.click('button:has-text("Espelhar pose")')
+    page.wait_for_timeout(600)
+    foto(page, '08_espelhada')
+    poses = page.evaluate("() => window.__rb.estado.projeto.poses.map(p => p.id)")
+    print('poses:', poses)
+
+    # ---------- salvar, exportar e reabrir ----------
+    page.click('.aba >> text=Frente')
+    with page.expect_download() as dl:
+        page.keyboard.press('Control+s')
+    caminho_b = os.path.join(saida, 'teste.brincolar'); dl.value.save_as(caminho_b)
+    with page.expect_download() as dl:
+        page.keyboard.press('Control+e')
+    caminho_z = os.path.join(saida, 'teste.zip'); dl.value.save_as(caminho_z)
+    z = zipfile.ZipFile(caminho_z)
+    nomes = z.namelist()
+    print('zip:', len(nomes), 'arquivos;', [n for n in nomes if n.endswith('.json') or n.endswith('.txt')])
+    pecas = json.loads(z.read('pecas.json'))
+    print('peças frente:', [(x['id'], x['pai'], bool(x['pivo'])) for x in pecas['poses']['frente']])
+    with page.expect_file_chooser() as fc:
+        page.keyboard.press('Control+o')
+    fc.value.set_files(caminho_b)
+    page.wait_for_timeout(1500)
+    reaberto = page.evaluate("() => window.__rb.estado.projeto.poses.map(p => [p.id, p.camadas.length, p.caminhos.length])")
+    print('reaberto:', reaberto)
+    foto(page, '09_reaberto')
+    nav.close()
+
+print('erros de console:', erros)
+assert not erros, erros

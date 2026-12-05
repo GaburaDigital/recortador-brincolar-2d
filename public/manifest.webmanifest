@@ -1,0 +1,9 @@
+{
+  "name": "Recortador Brincolar 2D",
+  "short_name": "Recortador",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#dcdad5",
+  "theme_color": "#3c6eb4",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

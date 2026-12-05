@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recortador Brincolar 2D</title>
+  <link rel="icon" href="/icone.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+</head>
+<body>
+  <div id="app">
+    <nav id="menu"></nav>
+    <div id="corpo">
+      <aside id="esquerda">
+        <div id="caixa-ferramentas"></div>
+        <div id="cores"></div>
+        <div id="opcoes-ferramenta"></div>
+      </aside>
+      <main id="centro">
+        <div id="abas-poses"></div>
+        <div id="area-tela"></div>
+      </main>
+      <aside id="direita">
+        <section class="doca doca-camadas">
+          <div class="doca-abas"><div class="doca-aba ativa">Camadas</div></div>
+          <div id="painel-camadas" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+        </section>
+        <section class="doca doca-baixo">
+          <div class="doca-abas" id="abas-baixo"></div>
+          <div class="doca-corpo" id="corpo-baixo"></div>
+        </section>
+      </aside>
+    </div>
+    <footer id="status">
+      <span class="msg" id="status-msg">Pronto.</span>
+      <span id="status-camada"></span>
+      <span id="status-pos"></span>
+      <span id="status-zoom"></span>
+    </footer>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
