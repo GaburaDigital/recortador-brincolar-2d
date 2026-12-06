@@ -39,7 +39,7 @@ export class FerramentaBezier implements Ferramenta {
     return poseAtiva().caminhos.find(c => c.id === estado.caminhoId) ?? null;
   }
 
-  private tol(px: number): number { return px / this.visao().zoom; }
+  private tol(px: number): number { return (px * estado.escalaUI) / this.visao().zoom; }
 
   desativar(): void { this.terminar(); }
 
@@ -81,7 +81,7 @@ export class FerramentaBezier implements Ferramenta {
     this.validarSelecao();
     const pose = poseAtiva();
     const c = this.caminhoAtivo();
-    const t = this.tol(8);
+    const t = this.tol(9);
 
     // 1) desenhando um caminho
     if (this.criando && c && !c.fechado) {
@@ -114,7 +114,7 @@ export class FerramentaBezier implements Ferramenta {
         for (const qual of ['s', 'e'] as const) {
           const hx = qual === 'e' ? n.ex : n.sx, hy = qual === 'e' ? n.ey : n.sy;
           if (Math.hypot(hx - n.x, hy - n.y) < 0.5) continue;
-          if (Math.hypot(hx - e.x, hy - e.y) <= this.tol(6)) {
+          if (Math.hypot(hx - e.x, hy - e.y) <= this.tol(8)) {
             registrar('Mover alça');
             this.arraste = { tipo: 'alca', idx: i, qual };
             return;
@@ -399,8 +399,9 @@ export class FerramentaBezier implements Ferramenta {
     const map = (x: number, y: number) => v.docParaTela(x, y);
     ctx.beginPath(); tracarCaminho(ctx, c, map);
     if (c.fechado) { ctx.fillStyle = 'rgba(214, 48, 49, 0.08)'; ctx.fill(); }
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5; ctx.stroke();
-    ctx.strokeStyle = '#d63031'; ctx.lineWidth = 1.5; ctx.stroke();
+    const k = estado.escalaUI;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4 * k; ctx.stroke();
+    ctx.strokeStyle = '#d63031'; ctx.lineWidth = 2 * k; ctx.stroke();
     // linha de prévia até o mouse
     if (this.criando && this.mouse && c.nos.length && !this.arraste) {
       const u = c.nos[c.nos.length - 1];
@@ -416,8 +417,8 @@ export class FerramentaBezier implements Ferramenta {
         if (Math.hypot(hx - n.x, hy - n.y) < 0.5) continue;
         const h = map(hx, hy);
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(h.x, h.y);
-        ctx.strokeStyle = '#2f6fb3'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(h.x, h.y, 3.5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#2f6fb3'; ctx.lineWidth = 1.3 * k; ctx.stroke();
+        ctx.beginPath(); ctx.arc(h.x, h.y, 5 * k, 0, Math.PI * 2);
         ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#2f6fb3'; ctx.stroke();
       }
     }
@@ -425,19 +426,19 @@ export class FerramentaBezier implements Ferramenta {
     c.nos.forEach((n, i) => {
       const p = map(n.x, n.y);
       const sel = this.selecionados.has(i);
-      const r = i === 0 && this.criando ? 6 : 4.5;
+      const r = (i === 0 && this.criando ? 8.5 : 6.5) * k;
       ctx.beginPath();
       if (n.tipo === 'canto') ctx.rect(p.x - r, p.y - r, r * 2, r * 2);
       else if (n.tipo === 'suave') ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       else { ctx.moveTo(p.x, p.y - r - 1); ctx.lineTo(p.x + r + 1, p.y); ctx.lineTo(p.x, p.y + r + 1); ctx.lineTo(p.x - r - 1, p.y); ctx.closePath(); }
       ctx.fillStyle = sel ? '#1e6ff2' : '#fff';
       ctx.fill();
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.3 * k; ctx.stroke();
     });
     if (c.fechado && c.nos.length) {
       const meio = pontoNoSegmento(c.nos[0], c.nos[1 % c.nos.length], 0.5);
       const p = map(meio.x, meio.y);
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = `bold ${Math.round(13 * k)}px sans-serif`;
       ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeText(c.nome, p.x + 6, p.y - 6);
       ctx.fillStyle = '#d63031'; ctx.fillText(c.nome, p.x + 6, p.y - 6);
     }

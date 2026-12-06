@@ -1,6 +1,6 @@
 # Recortador Brincolar 2D
 
-**Abrir:** https://GaburaDigital.github.io/recortador-brincolar-2d/
+**Abrir:** https://SEU-USUARIO.github.io/recortador-brincolar-2d/
 
 Ferramenta no navegador para preparar personagens para **animação cutout 2D** (jogos web e desktop com Three.js).
 Funciona offline depois da primeira visita (pode instalar como app pelo ícone de instalação do Chrome).
@@ -15,8 +15,13 @@ Funciona offline depois da primeira visita (pode instalar como app pelo ícone d
 - **Caneta Bézier estilo Inkscape**: nó reto (clique), curvo (clique e arraste), fechar no 1º nó, editar nós e alças,
   arrastar a linha para entortar, inserir/apagar nós, nó canto/suave/simétrico, arredondar, deixar reto, segmento reto/curvo,
   caminho → seleção (substituir, somar, tirar, cruzar).
-- **Região → peça**: recorta ou copia, com sobreposição nas juntas e duas opções para o buraco no corpo
-  (rascunho automático ou deixar selecionado para pintar à mão).
+- **✂ Nova peça (botão laranja, Ctrl+R)**: assistente em 2 passos numa faixa acima da tela — contornar, depois nome/pai/corte.
+  Os pixels vêm do **original da pose**, que fica guardado para sempre.
+- **Corte não destrutivo**: o corpo não é apagado, só "furado" pela região. No painel **Peça** dá para desmarcar
+  "cortar de base" e o pedaço volta. Mexer no contorno muda o corte na hora; "Recortar de novo do original" refaz a peça.
+  O buraco pode ficar vazio (padrão), ganhar uma camada de remendo para pintar ou um remendo automático (rascunho).
+- **Pincel Restaurar (Y)**: pinta com os pixels do original em qualquer camada (devolve pedaços apagados ou completa uma peça).
+  Também: Camada → "Trazer o original para a seleção" e "Nova camada com o original da pose".
 - **Desenho estilo GIMP**: pincel com pressão da mesa (curva, mínimo, estabilizador, teste de pressão, predefinições),
   lápis, borracha, balde, conta-gotas, mover, transformar (escala/giro/espelho), seleções retângulo/elipse/laço/varinha/por cor,
   travar transparência, opacidade, copiar/colar como camada (inclusive entre poses).
@@ -27,6 +32,8 @@ Funciona offline depois da primeira visita (pode instalar como app pelo ícone d
   desfazer de 20 passos e **salvamento automático a cada 2 minutos** no navegador.
 
 Atalhos: **F1** dentro da ferramenta.
+
+Tamanho de letras, ícones e pontos da caneta: **Ver → Tamanho da interface** (100% a 150%).
 
 ## Rodar no computador
 
@@ -46,6 +53,9 @@ pip install playwright && python3 -m playwright install chromium
 python3 testes/rodar_todos.py ~/caminho/PERSONAGENS CAPIRELLA
 ```
 
+## Publicar
+
+Settings → Pages → Source: **GitHub Actions**. Cada push na `main` publica sozinho (aba Actions).
 
 ## Formato dos arquivos
 

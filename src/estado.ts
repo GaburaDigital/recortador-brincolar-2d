@@ -11,7 +11,7 @@ export const TAMANHO_PADRAO = 1024;
 export type Evento = 'documento' | 'estrutura' | 'ferramenta' | 'cores' | 'pose' | 'selecao' | 'caminhos' | 'rig' | 'projeto';
 
 export function novaPose(id: string, nome: string, l = TAMANHO_PADRAO, a = TAMANHO_PADRAO): Pose {
-  return { id, nome, largura: l, altura: a, camadas: [], caminhos: [], comentario: '' };
+  return { id, nome, largura: l, altura: a, camadas: [], caminhos: [], comentario: '', fonte: null };
 }
 
 export function novoProjeto(nome = 'Personagem'): Projeto {
@@ -55,6 +55,12 @@ export const estado = {
     tamanho: 12, dureza: 0.8, opacidade: 1, espacamento: 0.1, suavizacao: 0.3,
     pressaoTamanho: true, pressaoOpacidade: false, tamanhoMinimo: 0.15, curvaPressao: 1,
   } as OpcoesPincel,
+  restaurar: { tamanho: 30, dureza: 0.7, opacidade: 1, espacamento: 0.1, suavizacao: 0.2,
+    pressaoTamanho: true, pressaoOpacidade: false, tamanhoMinimo: 0.3, curvaPressao: 1 } as OpcoesPincel,
+  /** de onde o pincel Restaurar pega os pixels */
+  restaurarDe: 'fonte' as 'fonte' | 'referencia',
+  /** escala da interface (1 = normal); afeta letras, ícones e pontos da caneta */
+  escalaUI: 1.15,
   borracha: { tamanho: 24, dureza: 0.9, opacidade: 1, espacamento: 0.1, suavizacao: 0.2,
     pressaoTamanho: true, pressaoOpacidade: false, tamanhoMinimo: 0.2, curvaPressao: 1 } as OpcoesPincel,
   lapisTamanho: 2,
@@ -103,6 +109,8 @@ export function criarCamada(nome: string, tipo: TipoCamada, pose = poseAtiva(), 
     pivo: null,
     comentario: '',
     rotacaoTeste: 0,
+    cortes: [],
+    regiao: null,
   };
 }
 

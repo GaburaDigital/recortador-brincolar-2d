@@ -12,6 +12,11 @@ import { prepararAvisos, mostrarAviso } from './interface/avisos';
 import { autoSalvar } from './arquivo';
 import * as cmd from './interface/comandos';
 import { el } from './interface/dialogos';
+import { montarAssistente } from './interface/assistentePeca';
+import { aplicarEscala } from './interface/menus';
+
+// tamanho da interface guardado no navegador (padrão 115%)
+aplicarEscala(Number(localStorage.getItem('rb2d_escala')) || estado.escalaUI);
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -53,6 +58,7 @@ const dicaVazia = el('div', { class: 'dica-vazia' }, el('div', {},
     el('button', { onclick: () => void cmd.abrirProjeto() }, 'Abrir .brincolar…')),
   el('p', { class: 'dica' }, 'F1 mostra os atalhos.')));
 $('area-tela').append(dicaVazia);
+montarAssistente($('faixa-assistente'));
 const mostrarDica = () => (dicaVazia.style.display = poseAtiva().camadas.length ? 'none' : '');
 ouvir('estrutura', mostrarDica); ouvir('pose', mostrarDica); ouvir('projeto', mostrarDica);
 mostrarDica();

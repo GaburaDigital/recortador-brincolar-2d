@@ -8,7 +8,8 @@ import { dialogoImportar, adivinharPose } from './importar';
 import { mostrarAviso } from './avisos';
 import { abrirBrincolar, gerarBrincolar, gerarZipExportacao, lerAutoSalvo, apagarAutoSalvo } from '../arquivo';
 import { baixarBlob, blobParaCanvas, clonarCanvas, criarCanvas, ctx2d, expandirMascara, limitesAlfa, paraIdAscii } from '../util';
-import { regiaoParaCamada, duplicarParaTras, espelharPose, importarDesenho, taparBuraco, duplicarCamada, espelharCamada } from '../pecas';
+import { duplicarParaTras, espelharPose, importarDesenho, taparBuraco, duplicarCamada, espelharCamada, trazerDoOriginal, camadaDoOriginal } from '../pecas';
+import { pecaDaRegiaoAtual } from './assistentePeca';
 import { zerarRig } from '../rig';
 
 export const NOMES_SUGERIDOS = [
@@ -63,6 +64,8 @@ export async function importarPoses(poseFixa?: string): Promise<void> {
     const pose = poseAtiva();
     registrar('Importar imagem na pose');
     if (r.substituir) { pose.camadas = []; pose.caminhos = []; }
+    // o original da pose fica guardado para sempre (peças e o pincel Restaurar pegam daqui)
+    if (r.substituir || !pose.fonte) pose.fonte = clonarCanvas(r.canvas);
     if (r.manterOriginal) {
       const ref = criarCamada('original (referência)', 'base', pose, r.original);
       ref.visivel = false;
@@ -310,55 +313,24 @@ export function pivoNoCentro(): void {
   avisar('rig', 'estrutura', 'documento');
 }
 
-// ---------- diálogos de peças ----------
+// ---------- peças ----------
+/** Abre o assistente de peça usando a região ativa (ou a seleção). */
 export async function dialogoRegiaoParaPeca(): Promise<void> {
-  const pose = poseAtiva();
-  const caminho = pose.caminhos.find(c => c.id === estado.caminhoId);
-  const temCaminho = !!caminho && caminho.nos.length >= 3;
-  const temSelecao = !estado.selecao.vazia();
-  if (!temCaminho && !temSelecao) {
-    mostrarAviso('Faça uma região com a caneta Bézier (ou uma seleção) primeiro.', 'erro');
-    return;
-  }
-  listaDeNomes();
-  const nomeInicial = caminho && !/^Região \d+$/.test(caminho.nome) ? caminho.nome : '';
-  const inpNome = el('input', { type: 'text', list: 'nomes-sugeridos', value: nomeInicial, placeholder: 'ex.: braço esq, capa, antena dir…' }) as HTMLInputElement;
-  const selFonte = el('select', {}, el('option', { value: 'caminho' }, 'Caminho Bézier ativo'), el('option', { value: 'selecao' }, 'Seleção atual')) as HTMLSelectElement;
-  selFonte.value = temCaminho ? 'caminho' : 'selecao';
-  if (!temCaminho) (selFonte.options[0] as HTMLOptionElement).disabled = true;
-  if (!temSelecao) (selFonte.options[1] as HTMLOptionElement).disabled = true;
-  const selOrigem = el('select', {}, el('option', { value: 'ativa' }, `Camada ativa (${camadaAtiva()?.nome ?? '—'})`), el('option', { value: 'visiveis' }, 'Tudo que está visível')) as HTMLSelectElement;
-  const selAcao = el('select', {}, el('option', { value: 'recortar' }, 'Recortar (tira do corpo)'), el('option', { value: 'copiar' }, 'Copiar (o corpo fica igual)')) as HTMLSelectElement;
-  const selBuraco = el('select', {},
-    el('option', { value: 'rascunho' }, 'Rascunho automático (preenche com a cor vizinha)'),
-    el('option', { value: 'manual' }, 'Deixar para eu pintar (a área fica selecionada)')) as HTMLSelectElement;
-  const selPai = el('select', {}, el('option', { value: '' }, '(nenhum)'), ...[...pose.camadas].reverse().map(c => el('option', { value: c.id }, c.nome))) as HTMLSelectElement;
-  let margem = estado.margemPeca;
-  const linhaBuraco = el('label', { class: 'campo' }, 'Buraco que fica no corpo', selBuraco);
-  selAcao.addEventListener('change', () => (linhaBuraco.style.display = selAcao.value === 'recortar' ? '' : 'none'));
-  const corpo = el('div', {},
-    el('label', { class: 'campo' }, 'Nome da peça (escolha da lista ou escreva o seu)', inpNome),
-    el('label', { class: 'campo' }, 'Usar', selFonte),
-    el('label', { class: 'campo' }, 'Pegar pixels de', selOrigem),
-    el('label', { class: 'campo' }, 'Ação', selAcao),
-    linhaBuraco,
-    controleDeslizante('Sobreposição', 0, 30, 1, margem, v => (margem = v), 'px'),
-    el('div', { class: 'dica' }, 'Sobreposição: a peça leva alguns pixels a mais nas bordas para não abrir fresta quando girar.'),
-    el('label', { class: 'campo' }, 'Pai (quem carrega esta peça)', selPai),
-    el('div', { class: 'dica' }, 'Esquerdo/direito: de quem olha para o desenho.'),
-  );
-  const r = await abrirDialogo('Transformar região em peça', corpo, [{ rotulo: 'Cancelar', valor: 'n' }, { rotulo: 'Criar peça', valor: 's', principal: true }], 460);
-  if (r !== 's') return;
-  estado.margemPeca = margem;
-  const nome = inpNome.value.trim() || caminho?.nome || 'peça';
-  const nova = regiaoParaCamada({
-    nome, origem: selOrigem.value as 'ativa' | 'visiveis', acao: selAcao.value as 'copiar' | 'recortar', margem,
-    buraco: selBuraco.value as 'manual' | 'rascunho', paiId: selPai.value || null, usarSelecao: selFonte.value === 'selecao',
-  });
-  if (!nova) { mostrarAviso('Não foi possível criar a peça (camada ativa vazia?).', 'erro'); return; }
-  if (caminho && selFonte.value === 'caminho' && /^Região \d+$/.test(caminho.nome)) caminho.nome = nova.nome;
-  avisar('caminhos');
-  mostrarAviso(`Peça "${nova.nome}" criada.`, 'ok');
+  pecaDaRegiaoAtual();
+}
+
+export function trazerDoOriginalNaSelecao(): void {
+  const c = exigirCamada();
+  if (!c) return;
+  if (!poseAtiva().fonte) { mostrarAviso('Esta pose não tem original guardado. Importe a pose de novo.', 'erro'); return; }
+  if (estado.selecao.vazia()) { mostrarAviso('Selecione a área (ou use o pincel Restaurar, tecla Y).'); return; }
+  trazerDoOriginal(c, estado.selecao.mascara);
+  mostrarAviso(`Pixels do original trazidos para "${c.nome}".`, 'ok');
+}
+
+export function novaCamadaDoOriginal(): void {
+  if (!camadaDoOriginal()) mostrarAviso('Esta pose não tem original guardado.', 'erro');
+  else mostrarAviso('Camada "original" criada com a imagem inteira da pose.', 'ok');
 }
 
 export async function dialogoDuplicarParaTras(): Promise<void> {
@@ -441,11 +413,11 @@ export function mostrarAtalhos(): void {
   const linhas: [string, string][] = [
     ['M', 'Mover'], ['Shift+T', 'Transformar'], ['R / E / F', 'Seleção retângulo / elipse / laço'], ['U', 'Varinha mágica'],
     ['Shift+O', 'Selecionar por cor'], ['B', 'Caneta Bézier'], ['P / N', 'Pincel / Lápis'], ['Shift+E', 'Borracha'],
-    ['Shift+B', 'Balde'], ['O', 'Conta-gotas'], ['A', 'Pivô'], ['Z', 'Lupa'], ['[ e ]', 'Diminuir / aumentar pincel'],
+    ['Shift+B', 'Balde'], ['Y', 'Pincel Restaurar do original'], ['O', 'Conta-gotas'], ['A', 'Pivô'], ['Z', 'Lupa'], ['[ e ]', 'Diminuir / aumentar pincel'],
     ['X', 'Trocar cores'], ['D', 'Cores padrão'], ['Ctrl+Z / Ctrl+Y', 'Desfazer / refazer'], ['Ctrl+A', 'Selecionar tudo'],
     ['Shift+Ctrl+A', 'Nenhuma seleção'], ['Ctrl+I', 'Inverter seleção'], ['Ctrl+C / X / V', 'Copiar / recortar / colar como camada'],
     ['Delete', 'Limpar seleção na camada'], ['Ctrl+, / Ctrl+.', 'Preencher com cor de frente / fundo'],
-    ['Shift+Ctrl+N', 'Nova camada'], ['Shift+Ctrl+D', 'Duplicar camada'], ['Ctrl+R', 'Região → peça'],
+    ['Shift+Ctrl+N', 'Nova camada'], ['Shift+Ctrl+D', 'Duplicar camada'], ['Ctrl+R', '✂ Nova peça (assistente)'],
     ['Ctrl+S', 'Salvar .brincolar'], ['Ctrl+E', 'Exportar ZIP'], ['Ctrl+O', 'Abrir'], ['Ctrl+I (no menu Arquivo)', 'Importar poses'],
     ['Espaço + arrastar', 'Andar pela tela'], ['Ctrl+roda', 'Zoom'], ['1', 'Zoom 100%'], ['Shift+Ctrl+J', 'Caber na tela'],
     ['Caneta: clique', 'Nó reto'], ['Caneta: clique e arraste', 'Nó curvo'], ['Caneta: Alt ao arrastar', 'Quebra a alça (canto)'],

@@ -2,13 +2,13 @@
 // assim a opacidade do traço não acumula consigo mesma (igual ao GIMP), e a seleção/trava de alfa são respeitadas.
 
 import type { Ferramenta, EventoPonteiro, Visao } from '../visao';
-import { estado, camadaAtiva, avisar, type OpcoesPincel } from '../estado';
+import { estado, camadaAtiva, avisar, poseAtiva, type OpcoesPincel } from '../estado';
 import { registrar } from '../historico';
 import { clonarCanvas, criarCanvas, ctx2d } from '../util';
 import type { Camada } from '../tipos';
 import { mostrarAviso } from '../interface/avisos';
 
-type Modo = 'pincel' | 'lapis' | 'borracha';
+type Modo = 'pincel' | 'lapis' | 'borracha' | 'restaurar';
 
 export class FerramentaPintura implements Ferramenta {
   cursor = 'none';
@@ -22,11 +22,23 @@ export class FerramentaPintura implements Ferramenta {
   private suave: { x: number; y: number } | null = null;
   private resto = 0;
   private fimUltimoTraco: { x: number; y: number } | null = null;
+  private origem: HTMLCanvasElement | null = null;
+
+  /** Restaurar: pega os pixels do original sem fundo (ou da referência com fundo). */
+  private imagemOrigem(): HTMLCanvasElement | null {
+    const pose = poseAtiva();
+    if (estado.restaurarDe === 'referencia') {
+      const ref = pose.camadas.find(c => c.nome.startsWith('original (refer'));
+      if (ref) return ref.canvas;
+    }
+    return pose.fonte;
+  }
 
   constructor(public nome: Modo) {}
 
   private opcoes(): OpcoesPincel {
     if (this.nome === 'borracha') return estado.borracha;
+    if (this.nome === 'restaurar') return estado.restaurar;
     if (this.nome === 'lapis') {
       return { ...estado.pincel, tamanho: estado.lapisTamanho, dureza: 1, espacamento: 0.25, suavizacao: 0, pressaoTamanho: false };
     }
@@ -39,7 +51,7 @@ export class FerramentaPintura implements Ferramenta {
     const t = Math.max(8, Math.ceil(diam) + 2);
     const s = criarCanvas(t, t);
     const c = ctx2d(s);
-    const cor = this.nome === 'borracha' ? '#000000' : estado.corFrente;
+    const cor = this.nome === 'borracha' || this.nome === 'restaurar' ? '#000000' : estado.corFrente;
     if (this.nome === 'lapis') {
       // lápis: círculo sem antisserrilhado, pixel a pixel
       const r = diam / 2;
@@ -67,7 +79,11 @@ export class FerramentaPintura implements Ferramenta {
     if (!c) { mostrarAviso('Crie ou escolha uma camada antes de pintar.'); return; }
     if (!c.visivel) { mostrarAviso('A camada está oculta.'); return; }
     if (estado.modoRig) { mostrarAviso('Saia da prévia do rig para pintar.'); return; }
-    registrar(this.nome === 'borracha' ? 'Borracha' : this.nome === 'lapis' ? 'Lápis' : 'Pincel', [c.id]);
+    if (this.nome === 'restaurar') {
+      this.origem = this.imagemOrigem();
+      if (!this.origem) { mostrarAviso('Esta pose não tem imagem original guardada. Importe a pose de novo.', 'erro'); return; }
+    }
+    registrar({ borracha: 'Borracha', lapis: 'Lápis', pincel: 'Pincel', restaurar: 'Restaurar do original' }[this.nome], [c.id]);
     this.camada = c;
     this.antes = clonarCanvas(c.canvas);
     this.buffer = criarCanvas(c.canvas.width, c.canvas.height);
@@ -162,6 +178,12 @@ export class FerramentaPintura implements Ferramenta {
     tc.drawImage(this.buffer, 0, 0);
     tc.globalCompositeOperation = 'source-over';
     estado.selecao.recortar(this.temp);
+    if (this.nome === 'restaurar' && this.origem) {
+      // o traço vira máscara: onde passou o pincel, entram os pixels do original
+      tc.globalCompositeOperation = 'source-in';
+      tc.drawImage(this.origem, 0, 0);
+      tc.globalCompositeOperation = 'source-over';
+    }
     const lc = ctx2d(this.camada.canvas);
     lc.save();
     lc.globalCompositeOperation = 'copy';

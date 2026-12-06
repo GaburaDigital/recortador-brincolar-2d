@@ -6,6 +6,7 @@ import { matrizesMundo, pivoMundo } from './rig';
 import { limitar } from './util';
 import type { Camada } from './tipos';
 import { tracarCaminho } from './bezier';
+import { pixelsEfetivos } from './efetivo';
 
 export interface EventoPonteiro {
   x: number; y: number;      // coordenadas no documento (podem ter fração)
@@ -64,8 +65,13 @@ export class Visao {
     setInterval(() => { if (!estado.selecao.vazia()) { this.fase ^= 1; this.pedirDesenho(); } }, 350);
   }
 
+  private topoAnterior: number | null = null;
+
   redimensionar(): void {
     const r = this.recipiente.getBoundingClientRect();
+    // se a área desceu (ex.: apareceu a faixa do assistente), compensa para o desenho não "pular"
+    if (this.topoAnterior !== null) this.panY -= r.top - this.topoAnterior;
+    this.topoAnterior = r.top;
     const dpr = window.devicePixelRatio || 1;
     this.canvas.width = Math.max(1, Math.floor(r.width * dpr));
     this.canvas.height = Math.max(1, Math.floor(r.height * dpr));
@@ -151,7 +157,7 @@ export class Visao {
         const m = mundo.get(c.id)!;
         ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
       }
-      if (!this.ferramenta?.desenharCamada?.(c, ctx)) ctx.drawImage(c.canvas, 0, 0);
+      if (!this.ferramenta?.desenharCamada?.(c, ctx)) ctx.drawImage(pixelsEfetivos(c, pose), 0, 0);
       ctx.restore();
     }
 
@@ -194,7 +200,9 @@ export class Visao {
       const p = mundo ? pivoMundo(c, mundo)! : c.pivo;
       const t = this.docParaTela(p.x, p.y);
       const ativa = c.id === estado.camadaId;
+      const k = estado.escalaUI;
       ctx.save();
+      ctx.translate(t.x, t.y); ctx.scale(k, k); ctx.translate(-t.x, -t.y);
       ctx.lineWidth = ativa ? 2.5 : 1.5;
       ctx.strokeStyle = '#000';
       ctx.beginPath(); ctx.arc(t.x, t.y, ativa ? 8 : 6, 0, Math.PI * 2); ctx.stroke();
@@ -206,7 +214,7 @@ export class Visao {
       ctx.moveTo(t.x, t.y - 12); ctx.lineTo(t.x, t.y + 12);
       ctx.stroke();
       if (ativa || estado.modoRig) {
-        ctx.font = '11px sans-serif';
+        ctx.font = 'bold 12px sans-serif';
         ctx.fillStyle = '#000';
         ctx.fillText(c.nome, t.x + 11, t.y - 9);
         ctx.fillStyle = ativa ? '#ff3b30' : '#fff';

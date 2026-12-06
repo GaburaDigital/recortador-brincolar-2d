@@ -8,6 +8,7 @@ import { LISTA_FERRAMENTAS } from '../ferramentas/registro';
 import * as cmd from './comandos';
 import type { ModoSelecao } from '../selecao';
 import { mostrarAviso } from './avisos';
+import { pecaDaRegiaoAtual } from './assistentePeca';
 
 const CHAVE_PREDEF = 'rb2d_predefinicoes_pincel';
 
@@ -51,7 +52,7 @@ function botoesModoSelecao(): HTMLElement {
       el('button', { onclick: () => void cmd.crescerSelecao(true) }, 'Crescer…'),
       el('button', { onclick: () => void cmd.crescerSelecao(false) }, 'Encolher…'),
     ),
-    el('div', { class: 'linha-botoes' }, el('button', { onclick: () => void cmd.dialogoRegiaoParaPeca() }, 'Seleção → peça…')));
+    el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-peca pequeno', onclick: () => pecaDaRegiaoAtual() }, '✂ Seleção → peça')));
 }
 
 function opcoesPincel(op: OpcoesPincel, ehBorracha: boolean): HTMLElement {
@@ -133,6 +134,15 @@ function conteudo(): HTMLElement {
   switch (f) {
     case 'pincel': return opcoesPincel(estado.pincel, false);
     case 'borracha': return opcoesPincel(estado.borracha, true);
+    case 'restaurar': {
+      const sel = el('select', {}, el('option', { value: 'fonte' }, 'Original sem fundo (recomendado)'), el('option', { value: 'referencia' }, 'Original com fundo branco')) as HTMLSelectElement;
+      sel.value = estado.restaurarDe;
+      sel.addEventListener('change', () => (estado.restaurarDe = sel.value as 'fonte' | 'referencia'));
+      return el('div', {},
+        el('div', { class: 'dica' }, 'Pinta com os pixels da imagem original da pose, na camada ativa. Serve para devolver pedaços apagados ou cortados, ou completar uma peça.'),
+        el('label', { class: 'campo' }, 'Pegar pixels de', sel),
+        opcoesPincel(estado.restaurar, true));
+    }
     case 'lapis': return el('div', {}, controleDeslizante('Tamanho', 1, 64, 1, estado.lapisTamanho, v => (estado.lapisTamanho = v), 'px'),
       el('div', { class: 'dica' }, 'Lápis: borda dura, pixel a pixel. Bom para retoques finos.'));
     case 'retangulo': case 'elipse': case 'laco': return botoesModoSelecao();
@@ -232,7 +242,7 @@ function opcoesBezier(): HTMLElement {
           btn('Substituir', () => b.paraSelecao('substituir')), btn('Somar', () => b.paraSelecao('adicionar')),
           btn('Tirar', () => b.paraSelecao('subtrair')), btn('Cruzar', () => b.paraSelecao('intersecao'))),
         el('div', { class: 'dica' }, 'Para unir/subtrair regiões: some ou tire vários caminhos na seleção e crie a peça pela seleção.')),
-      el('div', { class: 'linha-botoes' }, el('button', { class: 'principal', onclick: () => void cmd.dialogoRegiaoParaPeca() }, 'Transformar em peça…')),
+      el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-peca', onclick: () => pecaDaRegiaoAtual() }, '✂ Transformar em peça')),
       el('div', { class: 'dica' },
         'Clique: nó reto · clique-e-arraste: nó curvo · clique no 1º nó: fecha · Enter ou duplo clique: termina. ',
         'Editar: arraste nós, alças (Alt quebra o alinhamento) ou o meio da linha para entortar; duplo clique na linha insere nó; Shift soma à seleção; Ctrl trava o movimento; Delete apaga.'),

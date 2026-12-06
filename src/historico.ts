@@ -14,8 +14,13 @@ interface Entrada {
   camadas: Camada[];
   caminhosJson: string;
   comentario: string;
+  fonte: HTMLCanvasElement | null;
   camadaId: string | null;
   pixels: Map<string, ImageData>;
+}
+
+function copiarCamada(c: Camada): Camada {
+  return { ...c, pivo: c.pivo ? { ...c.pivo } : null, cortes: [...c.cortes], regiao: c.regiao ? { ...c.regiao } : null };
 }
 
 const pilhaDesfazer: Entrada[] = [];
@@ -32,9 +37,10 @@ function capturar(descricao: string, idsPixels: string[]): Entrada {
     descricao,
     poseId: pose.id,
     poses: [...estado.projeto.poses],
-    camadas: pose.camadas.map(c => ({ ...c, pivo: c.pivo ? { ...c.pivo } : null })),
+    camadas: pose.camadas.map(copiarCamada),
     caminhosJson: JSON.stringify(pose.caminhos),
     comentario: pose.comentario,
+    fonte: pose.fonte,
     camadaId: estado.camadaId,
     pixels,
   };
@@ -44,9 +50,10 @@ function restaurar(e: Entrada): void {
   estado.projeto.poses = [...e.poses];
   const pose = estado.projeto.poses.find(p => p.id === e.poseId);
   if (!pose) return;
-  pose.camadas = e.camadas.map(c => ({ ...c, pivo: c.pivo ? { ...c.pivo } : null }));
+  pose.camadas = e.camadas.map(copiarCamada);
   pose.caminhos = JSON.parse(e.caminhosJson);
   pose.comentario = e.comentario;
+  pose.fonte = e.fonte;
   for (const [id, dados] of e.pixels) {
     const c = pose.camadas.find(x => x.id === id);
     if (c && c.canvas.width === dados.width && c.canvas.height === dados.height) ctx2d(c.canvas).putImageData(dados, 0, 0);

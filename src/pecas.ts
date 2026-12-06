@@ -2,73 +2,165 @@
 // tapar o buraco que fica no corpo, duplicar peça para trás, espelhar camada/pose, importar desenho pronto.
 
 import { estado, poseAtiva, criarCamada, inserirCamada, avisar, acharCamada, nomeUnico, novaPose } from './estado';
+import { pixelsEfetivos } from './efetivo';
 import { registrar } from './historico';
 import { caminhoParaMascara, espelharCaminho } from './bezier';
 import { clonarCanvas, criarCanvas, ctx2d, expandirMascara, novoId } from './util';
 import type { Camada, Pose } from './tipos';
-import { compostoVisivel } from './ferramentas/comum';
 
-export interface OpcoesRegiaoParaCamada {
+export interface OpcoesNovaPeca {
   nome: string;
-  origem: 'ativa' | 'visiveis';
-  acao: 'copiar' | 'recortar';
+  /** de onde vêm os pixels: original da pose (recomendado), camada ativa ou tudo visível */
+  origem: 'fonte' | 'ativa' | 'visiveis';
+  /** camadas que recebem o corte (não destrutivo quando a peça vem de um caminho) */
+  cortarDe: string[];
   margem: number;
-  buraco: 'manual' | 'rascunho';
+  /** o que fazer com o buraco: nada, camada de remendo vazia (para pintar) ou rascunho automático */
+  remendo: 'nenhum' | 'vazio' | 'rascunho';
   paiId: string | null;
-  usarSelecao: boolean; // true: usa a seleção de pixels; false: usa o caminho ativo
+  /** caminho Bézier da região; null = usar a seleção de pixels */
+  caminhoId: string | null;
 }
 
-/** Máscara da região: o caminho ativo (fechado) ou a seleção atual. */
-export function mascaraDaRegiao(usarSelecao: boolean): HTMLCanvasElement | null {
-  const pose = poseAtiva();
-  if (usarSelecao) return estado.selecao.mascara ? clonarCanvas(estado.selecao.mascara) : null;
-  const c = pose.caminhos.find(x => x.id === estado.caminhoId);
-  if (!c || c.nos.length < 3) return null;
-  return caminhoParaMascara(c, pose.largura, pose.altura);
+/** Junta as camadas visíveis SEM os cortes (os pixels "de verdade"). */
+function compostoBruto(pose: Pose): HTMLCanvasElement {
+  const c = criarCanvas(pose.largura, pose.altura);
+  const x = ctx2d(c);
+  for (const cam of pose.camadas) if (cam.visivel) { x.globalAlpha = cam.opacidade; x.drawImage(cam.canvas, 0, 0); }
+  return c;
 }
 
-export function regiaoParaCamada(o: OpcoesRegiaoParaCamada): Camada | null {
+/** Imagem de onde as peças saem. Sem original guardado, usa as camadas visíveis. */
+export function imagemFonte(pose: Pose, origem: OpcoesNovaPeca['origem'] = 'fonte'): HTMLCanvasElement {
+  if (origem === 'fonte' && pose.fonte) return pose.fonte;
+  if (origem === 'ativa') { const a = acharCamada(estado.camadaId, pose); if (a) return a.canvas; }
+  return compostoBruto(pose);
+}
+
+function mascaraDoCaminho(pose: Pose, caminhoId: string): HTMLCanvasElement | null {
+  const k = pose.caminhos.find(c => c.id === caminhoId);
+  if (!k || k.nos.length < 3) return null;
+  return caminhoParaMascara(k, pose.largura, pose.altura);
+}
+
+function recortarPixels(fonte: HTMLCanvasElement, mascara: HTMLCanvasElement, margem: number): HTMLCanvasElement {
+  const m = margem > 0 ? expandirMascara(mascara, margem) : mascara;
+  const pix = clonarCanvas(fonte);
+  const x = ctx2d(pix);
+  x.globalCompositeOperation = 'destination-in';
+  x.drawImage(m, 0, 0);
+  return pix;
+}
+
+/** Camada "base" sugerida para receber o corte: a base visível mais à frente. */
+export function baseSugerida(pose: Pose = poseAtiva()): Camada | null {
+  for (let i = pose.camadas.length - 1; i >= 0; i--) {
+    const c = pose.camadas[i];
+    if (c.visivel && c.tipo === 'base') return c;
+  }
+  return null;
+}
+
+export function criarPeca(o: OpcoesNovaPeca): Camada | null {
   const pose = poseAtiva();
-  const regiao = mascaraDaRegiao(o.usarSelecao);
-  if (!regiao) return null;
-  const ativa = acharCamada(estado.camadaId);
-  const fontes = o.origem === 'ativa' ? (ativa ? [ativa] : []) : pose.camadas.filter(c => c.visivel);
-  if (!fontes.length) return null;
+  const mascara = o.caminhoId ? mascaraDoCaminho(pose, o.caminhoId) : estado.selecao.mascara ? clonarCanvas(estado.selecao.mascara) : null;
+  if (!mascara) return null;
+  const alvos = o.cortarDe.map(id => acharCamada(id, pose)).filter((c): c is Camada => !!c);
+  // sem caminho o corte só pode ser destrutivo: guardamos os pixels para o desfazer
+  registrar('Nova peça', o.caminhoId ? [] : alvos.map(a => a.id));
 
-  registrar(o.acao === 'recortar' ? 'Recortar região para camada' : 'Copiar região para camada', o.acao === 'recortar' ? fontes.map(f => f.id) : []);
-
-  // a peça leva uma margem extra (sobreposição nas juntas) para não abrir fresta ao girar
-  const mascaraPeca = o.margem > 0 ? expandirMascara(regiao, o.margem) : regiao;
-  const imagemFonte = o.origem === 'ativa' ? clonarCanvas(fontes[0].canvas) : compostoVisivel(pose);
-  const pixels = clonarCanvas(imagemFonte);
-  const pc = ctx2d(pixels);
-  pc.globalCompositeOperation = 'destination-in';
-  pc.drawImage(mascaraPeca, 0, 0);
-
+  const pixels = recortarPixels(imagemFonte(pose, o.origem), mascara, o.margem);
   const nova = criarCamada(nomeUnico(o.nome || 'peça'), 'peca', pose, pixels);
   nova.paiId = o.paiId;
+  nova.regiao = o.caminhoId ? { caminhoId: o.caminhoId, margem: o.margem } : null;
 
-  if (o.acao === 'recortar') {
-    for (const f of fontes) {
-      const antes = clonarCanvas(f.canvas);
-      const fc = ctx2d(f.canvas);
-      fc.save();
-      fc.globalCompositeOperation = 'destination-out';
-      fc.drawImage(regiao, 0, 0);
-      fc.restore();
-      if (o.buraco === 'rascunho') taparBuraco(f.canvas, antes, regiao);
+  for (const a of alvos) {
+    if (o.caminhoId) {
+      if (!a.cortes.includes(o.caminhoId)) a.cortes.push(o.caminhoId);
+    } else {
+      const x = ctx2d(a.canvas);
+      x.save(); x.globalCompositeOperation = 'destination-out'; x.drawImage(mascara, 0, 0); x.restore();
     }
   }
-  // a peça nova entra logo acima da camada mais alta que foi usada
-  const indiceTopo = Math.max(...fontes.map(f => pose.camadas.indexOf(f)));
-  inserirCamada(nova, pose, indiceTopo + 1);
 
-  // no modo manual, deixamos a área do buraco selecionada para você pintar só ali
-  if (o.acao === 'recortar' && o.buraco === 'manual') {
-    estado.selecao.combinar(regiao, 'substituir');
+  // a peça entra logo acima da camada cortada mais alta (ou acima da ativa)
+  const idxAlvo = alvos.length ? Math.max(...alvos.map(a => pose.camadas.indexOf(a))) : pose.camadas.findIndex(c => c.id === estado.camadaId);
+  inserirCamada(nova, pose, idxAlvo + 1);
+
+  if (o.remendo !== 'nenhum' && alvos.length) {
+    const base = alvos[0];
+    const rem = criarCamada(nomeUnico(`remendo ${nova.nome}`), 'remendo', pose);
+    rem.comentario = `Tapa o buraco que "${nova.nome}" deixou em "${base.nome}". Pode apagar se não precisar.`;
+    if (o.remendo === 'rascunho') {
+      // o rascunho é calculado numa cópia da base já com o buraco; só a parte do buraco vai para o remendo
+      const comBuraco = clonarCanvas(pixelsEfetivos(base, pose));
+      const antes = o.caminhoId ? base.canvas : imagemFonte(pose, 'fonte');
+      taparBuraco(comBuraco, antes, mascara);
+      const rx = ctx2d(rem.canvas);
+      rx.drawImage(comBuraco, 0, 0);
+      rx.globalCompositeOperation = 'destination-in';
+      rx.drawImage(mascara, 0, 0);
+      rx.globalCompositeOperation = 'source-over';
+    }
+    // o remendo fica logo acima da base cortada (atrás da peça)
+    pose.camadas.splice(pose.camadas.indexOf(base) + 1, 0, rem);
+    if (o.remendo === 'vazio') {
+      estado.camadaId = rem.id;
+      estado.selecao.combinar(mascara, 'substituir');
+    } else {
+      estado.camadaId = nova.id;
+    }
   }
-  avisar('estrutura', 'documento', 'selecao');
+  avisar('estrutura', 'documento', 'selecao', 'caminhos');
   return nova;
+}
+
+/** Refaz os pixels da peça a partir do original, usando o contorno atual (as pinturas na peça são substituídas). */
+export function atualizarPecaDoOriginal(peca: Camada): boolean {
+  const pose = poseAtiva();
+  if (!peca.regiao) return false;
+  const m = mascaraDoCaminho(pose, peca.regiao.caminhoId);
+  if (!m) return false;
+  registrar('Atualizar peça do original', [peca.id]);
+  const pix = recortarPixels(imagemFonte(pose, 'fonte'), m, peca.regiao.margem);
+  const x = ctx2d(peca.canvas);
+  x.clearRect(0, 0, peca.canvas.width, peca.canvas.height);
+  x.drawImage(pix, 0, 0);
+  avisar('documento');
+  return true;
+}
+
+/** Liga/desliga o corte de uma região numa camada (não destrutivo). */
+export function definirCorte(camada: Camada, caminhoId: string, ligar: boolean): void {
+  registrar(ligar ? 'Cortar região' : 'Desfazer corte');
+  camada.cortes = camada.cortes.filter(id => id !== caminhoId);
+  if (ligar) camada.cortes.push(caminhoId);
+  avisar('documento', 'estrutura');
+}
+
+/** Pinta na camada os pixels do original dentro da máscara (seleção ou região). */
+export function trazerDoOriginal(camada: Camada, mascara: HTMLCanvasElement | null): void {
+  const pose = poseAtiva();
+  registrar('Trazer do original', [camada.id]);
+  const pix = clonarCanvas(imagemFonte(pose, 'fonte'));
+  if (mascara) {
+    const px = ctx2d(pix);
+    px.globalCompositeOperation = 'destination-in';
+    px.drawImage(mascara, 0, 0);
+  }
+  ctx2d(camada.canvas).drawImage(pix, 0, 0);
+  avisar('documento');
+}
+
+/** Camada nova com a imagem original inteira (para recomeçar um pedaço sem reimportar). */
+export function camadaDoOriginal(): Camada | null {
+  const pose = poseAtiva();
+  if (!pose.fonte) return null;
+  registrar('Camada do original');
+  const c = criarCamada(nomeUnico('original'), 'base', pose, clonarCanvas(pose.fonte));
+  inserirCamada(c, pose);
+  avisar('estrutura', 'documento');
+  return c;
 }
 
 /**
@@ -153,9 +245,9 @@ export function duplicarParaTras(o: OpcoesDuplicarTras): Camada | null {
   const c = ctx2d(pix);
   if (o.espelhar) {
     c.save(); c.translate(pose.largura, 0); c.scale(-1, 1);
-    c.drawImage(orig.canvas, -o.dx, o.dy);
+    c.drawImage(pixelsEfetivos(orig, pose), -o.dx, o.dy);
     c.restore();
-  } else c.drawImage(orig.canvas, o.dx, o.dy);
+  } else c.drawImage(pixelsEfetivos(orig, pose), o.dx, o.dy);
   if (o.escurecer > 0) {
     c.save();
     c.globalCompositeOperation = 'source-atop';
@@ -177,7 +269,8 @@ export function duplicarCamada(): Camada | null {
   const orig = acharCamada(estado.camadaId);
   if (!orig) return null;
   registrar('Duplicar camada');
-  const nova: Camada = { ...orig, id: novoId('cam'), nome: nomeUnico(`${orig.nome} cópia`), canvas: clonarCanvas(orig.canvas), pivo: orig.pivo ? { ...orig.pivo } : null };
+  const nova: Camada = { ...orig, id: novoId('cam'), nome: nomeUnico(`${orig.nome} cópia`), canvas: clonarCanvas(orig.canvas),
+    pivo: orig.pivo ? { ...orig.pivo } : null, cortes: [...orig.cortes], regiao: orig.regiao ? { ...orig.regiao } : null };
   inserirCamada(nova, pose, pose.camadas.indexOf(orig) + 1);
   avisar('estrutura', 'documento');
   return nova;
@@ -222,6 +315,8 @@ export function espelharPose(origem: Pose): Pose {
   const nova = novaPose(id, `${origem.nome} (espelhado)`, origem.largura, origem.altura);
   const mapaIds = new Map<string, string>();
   for (const c of origem.camadas) mapaIds.set(c.id, novoId('cam'));
+  const mapaCaminhos = new Map<string, string>();
+  for (const k of origem.caminhos) mapaCaminhos.set(k.id, novoId('cam_bz'));
   nova.camadas = origem.camadas.map(c => {
     const canvas = clonarCanvas(c.canvas);
     espelharCanvas(canvas, true);
@@ -233,10 +328,13 @@ export function espelharPose(origem: Pose): Pose {
       paiId: c.paiId ? mapaIds.get(c.paiId) ?? null : null,
       pivo: c.pivo ? { x: origem.largura - c.pivo.x, y: c.pivo.y } : null,
       rotacaoTeste: 0,
+      cortes: c.cortes.map(id => mapaCaminhos.get(id)).filter((x): x is string => !!x),
+      regiao: c.regiao && mapaCaminhos.has(c.regiao.caminhoId) ? { ...c.regiao, caminhoId: mapaCaminhos.get(c.regiao.caminhoId)! } : null,
     };
   });
   nova.caminhos = JSON.parse(JSON.stringify(origem.caminhos));
-  for (const cam of nova.caminhos) { espelharCaminho(cam, origem.largura); cam.id = novoId('cam_bz'); cam.nome = trocarLadoNoNome(cam.nome); }
+  for (const cam of nova.caminhos) { espelharCaminho(cam, origem.largura); cam.id = mapaCaminhos.get(cam.id)!; cam.nome = trocarLadoNoNome(cam.nome); }
+  if (origem.fonte) { nova.fonte = clonarCanvas(origem.fonte); espelharCanvas(nova.fonte, true); }
   nova.comentario = `Espelhada a partir de "${origem.nome}". Confira detalhes assimétricos.`;
   const idx = estado.projeto.poses.indexOf(origem);
   estado.projeto.poses.splice(idx + 1, 0, nova);

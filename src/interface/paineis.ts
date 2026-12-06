@@ -11,6 +11,9 @@ import * as cmd from './comandos';
 import { zerarRig } from '../rig';
 import type { Camada, TipoCamada } from '../tipos';
 import { limitesAlfa } from '../util';
+import { iniciarNovaPeca, pecaDaRegiaoAtual } from './assistentePeca';
+import { definirCorte, atualizarPecaDoOriginal } from '../pecas';
+import { camadasCortadasPor } from '../efetivo';
 
 // ---------- caixa de ferramentas ----------
 export function montarCaixaFerramentas(alvo: HTMLElement): void {
@@ -74,10 +77,12 @@ export function montarAbasPoses(alvo: HTMLElement): void {
       alvo.append(el('div', { class: 'aba' + (p.id === estado.poseId ? ' ativa' : ''), title: p.comentario || p.nome, onclick: () => { trocarPose(p.id); ctx.visao.pedirDesenho(); } },
         p.nome, el('span', { class: 'qtd' }, `(${p.camadas.length})`)));
     }
+    const ativa = acharCamada(estado.camadaId);
     alvo.append(el('div', { class: 'abas-direita' },
-      el('span', { class: 'dica' }, estado.projeto.nome),
-      el('button', { title: 'Importar imagem para esta pose', onclick: () => void cmd.importarPoses(estado.poseId) }, 'Importar nesta pose…'),
-      el('button', { title: 'Cria uma pose nova espelhada a partir desta', onclick: () => cmd.espelharPoseAtiva() }, 'Espelhar pose'),
+      el('button', { class: 'botao-peca', title: 'Contornar uma parte do desenho e transformar em peça (Ctrl+R)', onclick: () => iniciarNovaPeca() }, '✂ Nova peça'),
+      el('span', { class: 'chip-camada', title: 'Camada onde as ferramentas de desenho agem' }, 'Camada: ', el('b', {}, ativa ? ativa.nome : '—')),
+      el('button', { title: 'Importar imagem para esta pose', onclick: () => void cmd.importarPoses(estado.poseId) }, 'Importar…'),
+      el('button', { title: 'Cria uma pose nova espelhada a partir desta', onclick: () => cmd.espelharPoseAtiva() }, 'Espelhar'),
       el('button', { class: estado.modoRig ? 'ligado' : '', title: 'Testar a montagem girando as peças', onclick: () => cmd.alternarRig() }, estado.modoRig ? '● Prévia do rig' : 'Prévia do rig'),
     ));
   };
@@ -90,6 +95,7 @@ export function montarCamadas(alvo: HTMLElement): void {
   const topo = el('div', { class: 'camadas-topo' });
   const lista = el('div', { class: 'lista-camadas' });
   const botoes = el('div', { class: 'camadas-botoes' },
+    el('button', { class: 'botao-peca pequeno', title: 'Assistente de nova peça (Ctrl+R)', onclick: () => iniciarNovaPeca() }, '✂ Peça'),
     el('button', { title: 'Nova camada (Shift+Ctrl+N)', onclick: () => cmd.novaCamada() }, '+ Nova'),
     el('button', { title: 'Importar desenho pronto (PNG transparente)', onclick: () => void cmd.importarDesenhoPronto() }, 'Importar'),
     el('button', { title: 'Duplicar camada (Shift+Ctrl+D)', onclick: () => cmd.duplicar() }, 'Duplicar'),
@@ -136,7 +142,8 @@ export function montarCamadas(alvo: HTMLElement): void {
     if (c.pivo) marcas.append(el('span', { title: 'Tem pivô', html: ICONES.pivo }));
     if (c.travarAlfa) marcas.append(el('span', { title: 'Transparência travada', html: ICONES.cadeado }));
     if (c.comentario) marcas.append(el('span', { title: c.comentario }, '💬'));
-    const sub = pai ? `↳ filho de ${pai.nome}` : c.tipo === 'base' ? 'base' : '';
+    if (c.cortes.length) marcas.append(el('span', { title: `${c.cortes.length} região(ões) cortada(s) — reversível no painel Peça` }, '✂'));
+    const sub = pai ? `↳ filho de ${pai.nome}` : c.tipo === 'base' ? 'base' : c.tipo === 'remendo' ? 'remendo' : '';
     const ln = el('div', { class: 'camada' + (c.id === estado.camadaId ? ' ativa' : ''), draggable: 'true', title: c.comentario || c.nome },
       vis, mini, el('div', { class: 'nome' }, c.nome, sub ? el('span', { class: 'sub' }, sub) : null), marcas);
     ln.addEventListener('click', () => { estado.camadaId = c.id; avisar('estrutura'); ctx.visao.pedirDesenho(); });
@@ -263,8 +270,10 @@ function painelPeca(): HTMLElement {
   com.addEventListener('change', () => { c.comentario = com.value; avisar('estrutura'); });
   const filhos = pose.camadas.filter(f => f.paiId === c.id).map(f => f.nome);
   const lim = limitesAlfa(c.canvas);
+  const secaoRegiao = secaoCortes(c);
   return el('div', {},
     el('label', { class: 'campo' }, 'Nome', nome),
+    secaoRegiao,
     el('label', { class: 'campo' }, 'Tipo', tipo),
     el('label', { class: 'campo' }, 'Pai (hierarquia, independente da ordem de desenho)', pai),
     filhos.length ? el('div', { class: 'dica' }, 'Filhos: ' + filhos.join(', ')) : null,
@@ -276,6 +285,50 @@ function painelPeca(): HTMLElement {
     el('label', { class: 'campo' }, 'Comentário', com),
     lim ? el('div', { class: 'dica' }, `Tamanho do desenho: ${lim.l} × ${lim.a} px (em x=${lim.x}, y=${lim.y})`) : el('div', { class: 'dica' }, 'Camada vazia.'),
   );
+}
+
+/** Região de origem da peça e cortes (ligar/desligar sem perder nada). */
+function secaoCortes(c: Camada): HTMLElement | null {
+  const pose = poseAtiva();
+  const grupo = el('div', { class: 'grupo' });
+  const regiao = c.regiao ? pose.caminhos.find(k => k.id === c.regiao!.caminhoId) : null;
+  if (c.regiao && regiao) {
+    grupo.append(el('span', { class: 'rot-grupo' }, `✂ Região: ${regiao.nome}`));
+    // em quais camadas esta região está cortada (bases, desenhos e qualquer uma que já tenha o corte)
+    const candidatas = [...pose.camadas].reverse().filter(o => o.id !== c.id && ((o.tipo !== 'peca' && o.visivel) || o.cortes.includes(regiao.id)));
+    for (const o of candidatas) {
+      const cb = el('input', { type: 'checkbox' }) as HTMLInputElement;
+      cb.checked = o.cortes.includes(regiao.id);
+      cb.addEventListener('change', () => definirCorte(o, regiao.id, cb.checked));
+      grupo.append(el('label', { class: 'marcar' }, cb, ` cortar de "${o.nome}"`));
+    }
+    grupo.append(
+      el('div', { class: 'linha-botoes' },
+        el('button', { title: 'Mostra o contorno para arrastar os pontos', onclick: () => {
+          estado.caminhoId = regiao.id; escolherFerramenta('bezier'); ctx.ferramentas.bezier.modo = 'editar'; avisar('caminhos'); ctx.ferramentas.bezier.aoMudar?.();
+        } }, 'Editar contorno'),
+        el('button', { title: 'Refaz os pixels da peça a partir do original com o contorno atual (substitui pinturas feitas nela)', onclick: () => atualizarPecaDoOriginal(c) }, 'Recortar de novo do original')),
+      el('div', { class: 'dica' }, 'Desmarcar devolve o pedaço ao corpo. Mexer no contorno muda o corte na hora; para a peça acompanhar, use "Recortar de novo".'),
+    );
+  } else if (c.regiao) {
+    grupo.append(el('div', { class: 'dica' }, 'A região desta peça foi apagada.'));
+  }
+  // cortes que esta camada recebeu
+  if (c.cortes.length) {
+    grupo.append(el('span', { class: 'rot-grupo' }, 'Partes cortadas desta camada'));
+    for (const id of c.cortes) {
+      const k = pose.caminhos.find(x => x.id === id);
+      const cb = el('input', { type: 'checkbox' }) as HTMLInputElement;
+      cb.checked = true;
+      cb.addEventListener('change', () => definirCorte(c, id, cb.checked));
+      grupo.append(el('label', { class: 'marcar' }, cb, ` ${k ? k.nome : '(região apagada)'}`));
+    }
+    grupo.append(el('div', { class: 'dica' }, 'Desmarque para devolver o pedaço (nada foi apagado de verdade).'));
+  }
+  grupo.append(el('div', { class: 'linha-botoes' },
+    el('button', { title: 'Pincel que pinta com os pixels do original (Y)', onclick: () => escolherFerramenta('restaurar') }, '↺ Pincel Restaurar'),
+    el('button', { title: 'Copia o original para dentro da seleção, nesta camada', onclick: () => cmd.trazerDoOriginalNaSelecao() }, 'Original na seleção')));
+  return grupo;
 }
 
 function painelNotas(): HTMLElement {
@@ -300,8 +353,11 @@ function painelRegioes(): HTMLElement {
   const pose = poseAtiva();
   const lista = el('ul', { class: 'lista-simples' });
   for (const c of pose.caminhos) {
+    const peca = pose.camadas.find(x => x.regiao?.caminhoId === c.id);
+    const cortadas = camadasCortadasPor(c.id, pose).length;
+    const info = `${c.nos.length} nós${c.fechado ? '' : ' · aberto'}${peca ? ' · peça' : ''}${cortadas ? ` · ✂${cortadas}` : ''}`;
     const li = el('li', { class: c.id === estado.caminhoId ? 'ativa' : '' },
-      el('span', {}, c.nome), el('span', { class: 'dica', style: 'margin:0;color:inherit' }, `${c.nos.length} nós${c.fechado ? '' : ' · aberto'}`));
+      el('span', {}, c.nome), el('span', { class: 'dica', style: 'margin:0;color:inherit' }, info));
     li.addEventListener('click', () => { estado.caminhoId = c.id; escolherFerramenta('bezier'); ctx.ferramentas.bezier.modo = 'editar'; avisar('caminhos'); ctx.ferramentas.bezier.aoMudar?.(); ctx.visao.pedirDesenho(); });
     li.addEventListener('dblclick', async () => {
       const n = await perguntarTexto('Renomear região', 'Nome', c.nome);
@@ -313,7 +369,7 @@ function painelRegioes(): HTMLElement {
   return el('div', {},
     pose.caminhos.length ? lista : el('div', { class: 'dica' }, 'Nenhuma região. Use a caneta Bézier (B) para contornar uma parte do desenho.'),
     el('div', { class: 'linha-botoes' },
-      el('button', { onclick: () => { escolherFerramenta('bezier'); ctx.ferramentas.bezier.novoCaminho(); } }, '+ Nova região'),
+      el('button', { class: 'botao-peca pequeno', onclick: () => iniciarNovaPeca() }, '✂ Nova peça'),
       el('button', { disabled: !ativo, onclick: async () => {
         if (!ativo) return;
         const n = await perguntarTexto('Renomear região', 'Nome', ativo.nome);
@@ -333,13 +389,15 @@ function painelRegioes(): HTMLElement {
         if (!ativo) return;
         registrar('Apagar região');
         pose.caminhos = pose.caminhos.filter(c => c !== ativo);
+        // o corte some junto (o pedaço volta para o corpo); a peça continua existindo
+        for (const cam of pose.camadas) cam.cortes = cam.cortes.filter(id => id !== ativo.id);
         estado.caminhoId = null;
         avisar('caminhos');
         ctx.visao.pedirDesenho();
       } }, 'Apagar')),
     el('div', { class: 'linha-botoes' },
       el('button', { disabled: !ativo, onclick: () => ctx.ferramentas.bezier.paraSelecao('substituir') }, '→ Seleção'),
-      el('button', { class: 'principal', disabled: !ativo, onclick: () => void cmd.dialogoRegiaoParaPeca() }, '→ Peça…')),
+      el('button', { class: 'principal', disabled: !ativo, onclick: () => pecaDaRegiaoAtual() }, '→ Peça…')),
     el('div', { class: 'dica' }, 'Duplo clique no nome para renomear. As regiões ficam salvas e podem ser reaproveitadas.'),
   );
 }

@@ -1,7 +1,7 @@
 // Tipos do projeto: personagem, poses, camadas e caminhos Bézier.
 // Tudo que vai para o arquivo .brincolar parte daqui.
 
-export const VERSAO_FORMATO = 1;
+export const VERSAO_FORMATO = 2;
 
 export interface Ponto { x: number; y: number }
 
@@ -45,6 +45,13 @@ export interface Camada {
   comentario: string;
   /** só para a prévia do rig (graus); não é animação */
   rotacaoTeste: number;
+  /**
+   * Cortes NÃO destrutivos: ids de caminhos (regiões) que são "furados" desta camada na hora de desenhar/exportar.
+   * Os pixels continuam guardados; tirar o id da lista desfaz o corte.
+   */
+  cortes: string[];
+  /** Se a camada é uma peça: de qual região (caminho) ela nasceu e com qual sobreposição. */
+  regiao: { caminhoId: string; margem: number } | null;
 }
 
 export interface Pose {
@@ -56,6 +63,8 @@ export interface Pose {
   camadas: Camada[];
   caminhos: Caminho[];
   comentario: string;
+  /** Imagem original da pose (já sem fundo), guardada para sempre. Peças e o pincel Restaurar pegam pixels daqui. */
+  fonte: HTMLCanvasElement | null;
 }
 
 export interface Projeto {
@@ -69,4 +78,4 @@ export interface Projeto {
 
 export type NomeFerramenta =
   | 'mover' | 'transformar' | 'retangulo' | 'elipse' | 'laco' | 'varinha' | 'porcor'
-  | 'bezier' | 'pincel' | 'lapis' | 'borracha' | 'balde' | 'contagotas' | 'pivo' | 'zoom';
+  | 'bezier' | 'pincel' | 'lapis' | 'borracha' | 'restaurar' | 'balde' | 'contagotas' | 'pivo' | 'zoom';

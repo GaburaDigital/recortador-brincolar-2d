@@ -6,6 +6,7 @@ import type { ModoSelecao } from '../selecao';
 import type { EventoPonteiro } from '../visao';
 import { criarCanvas, ctx2d } from '../util';
 import type { Pose } from '../tipos';
+import { pixelsEfetivos } from '../efetivo';
 
 /** Shift = adicionar, Ctrl = subtrair, Shift+Ctrl = intersecção (igual ao GIMP). */
 export function modoPeloEvento(e: { shift: boolean; ctrl: boolean }): ModoSelecao {
@@ -22,7 +23,7 @@ export function compostoVisivel(pose: Pose = poseAtiva()): HTMLCanvasElement {
   for (const cam of pose.camadas) {
     if (!cam.visivel) continue;
     x.globalAlpha = cam.opacidade;
-    x.drawImage(cam.canvas, 0, 0);
+    x.drawImage(pixelsEfetivos(cam, pose), 0, 0);
   }
   return c;
 }

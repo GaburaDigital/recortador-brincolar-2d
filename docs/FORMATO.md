@@ -1,11 +1,14 @@
-# Formato dos arquivos (versao_formato: 1)
+# Formato dos arquivos (versao_formato: 2)
+
+A versão 2 acrescentou `fonte` (original da pose), `cortes` e `regiao`. Arquivos da versão 1 abrem normalmente.
 
 ## `.brincolar`
 É um ZIP. Contém:
 
 ```
 projeto.json
-camadas/<pose>/<ordem>_<id_arquivo>.png   (cada camada no tamanho cheio da pose)
+fontes/<pose>.png                          (original da pose sem fundo; nunca muda)
+camadas/<pose>/<ordem>_<id_arquivo>.png   (cada camada no tamanho cheio, SEM os cortes aplicados)
 ```
 
 ## ZIP exportado (`<personagem>_recortes.zip`)
@@ -39,9 +42,12 @@ Renomeando o ZIP exportado para `.brincolar`, ele abre de novo na ferramenta.
           "tipo": "base | peca | desenho | importada | remendo",
           "pai_id": "cam_... ou null",
           "pivo": { "x": 668, "y": 505 },
-          "comentario": ""
+          "comentario": "",
+          "cortes": ["id_do_caminho"],
+          "regiao": { "caminho_id": "id_do_caminho", "margem": 4 }
         }
       ],
+      "fonte": "fontes/frente.png",
       "caminhos": [ { "id": "...", "nome": "braço dir", "fechado": true,
                       "nos": [ { "x": 0, "y": 0, "ex": 0, "ey": 0, "sx": 0, "sy": 0, "tipo": "canto|suave|simetrico" } ] } ]
     }
@@ -50,6 +56,8 @@ Renomeando o ZIP exportado para `.brincolar`, ele abre de novo na ferramenta.
 ```
 
 - `camadas`: índice 0 = fundo, último = frente (ordem de desenho).
+- `cortes`: regiões que furam a camada ao desenhar/exportar (corte não destrutivo).
+- `regiao`: de qual contorno a peça nasceu.
 - `pai_id`: hierarquia (quem carrega quem), **independente** da ordem de desenho.
 - Coordenadas em pixels, origem no canto superior esquerdo. Esquerdo/direito = **de quem olha**.
 - Nós Bézier: `ex/ey` = alça de entrada, `sx/sy` = alça de saída, em coordenadas absolutas.
@@ -70,4 +78,4 @@ Renomeando o ZIP exportado para `.brincolar`, ele abre de novo na ferramenta.
 }
 ```
 
-`pivo_local` é o pivô relativo ao canto da imagem da peça (útil para montar no Three.js).
+As imagens em `pecas/` já saem com os cortes aplicados. `pivo_local` é o pivô relativo ao canto da imagem da peça (útil para montar no Three.js).

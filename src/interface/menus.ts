@@ -8,6 +8,16 @@ import * as cmd from './comandos';
 import { trocarCores, coresPadrao } from './paineis';
 import { LISTA_FERRAMENTAS } from '../ferramentas/registro';
 import { mostrarAviso } from './avisos';
+import { iniciarNovaPeca, pecaDaRegiaoAtual } from './assistentePeca';
+
+/** Muda o tamanho de letras, ícones e pontos da caneta (guardado no navegador). */
+export function aplicarEscala(k: number): void {
+  estado.escalaUI = k;
+  document.documentElement.style.setProperty('--k', String(k));
+  try { localStorage.setItem('rb2d_escala', String(k)); } catch { /* sem armazenamento: só nesta sessão */ }
+  window.dispatchEvent(new Event('resize'));
+  ctx.visao?.pedirDesenho();
+}
 
 interface ItemMenu { rotulo?: string; atalho?: string; acao?: () => void; sep?: boolean; marcado?: () => boolean }
 
@@ -53,7 +63,10 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Duplicar para trás… (perna/braço escondido)', acao: () => void cmd.dialogoDuplicarParaTras() },
       { rotulo: 'Apagar camada', acao: () => void cmd.apagarCamada() },
       { sep: true },
-      { rotulo: 'Região → peça…', atalho: 'Ctrl+R', acao: () => void cmd.dialogoRegiaoParaPeca() },
+      { rotulo: '✂ Nova peça (assistente)', atalho: 'Ctrl+R', acao: () => iniciarNovaPeca() },
+      { rotulo: 'Região ativa / seleção → peça', acao: () => pecaDaRegiaoAtual() },
+      { rotulo: 'Trazer o original para a seleção', acao: () => cmd.trazerDoOriginalNaSelecao() },
+      { rotulo: 'Nova camada com o original da pose', acao: () => cmd.novaCamadaDoOriginal() },
       { rotulo: 'Tapar buraco na seleção (rascunho)', acao: () => cmd.taparBuracoNaSelecao() },
       { rotulo: 'Remover fundo da camada…', acao: () => void cmd.removerFundoDaCamada() },
       { sep: true },
@@ -84,6 +97,8 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Mostrar pivôs', marcado: () => estado.mostrarPivos, acao: () => { estado.mostrarPivos = !estado.mostrarPivos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Mostrar regiões (caminhos)', marcado: () => estado.mostrarCaminhos, acao: () => { estado.mostrarCaminhos = !estado.mostrarCaminhos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Prévia do rig', marcado: () => estado.modoRig, acao: () => cmd.alternarRig() },
+      { sep: true },
+      ...[1, 1.15, 1.3, 1.5].map(k => ({ rotulo: `Tamanho da interface: ${Math.round(k * 100)}%`, marcado: () => Math.abs(estado.escalaUI - k) < 0.01, acao: () => aplicarEscala(k) })),
     ]],
     ['Ajuda', [
       { rotulo: 'Atalhos de teclado', atalho: 'F1', acao: () => cmd.mostrarAtalhos() },
@@ -180,7 +195,7 @@ export function ligarAtalhos(): void {
       if (k === 'n' && e.shiftKey) return executar(() => cmd.novaCamada());
       if (k === 'd' && e.shiftKey) return executar(() => cmd.duplicar());
       if (k === 'j' && e.shiftKey) return executar(() => ctx.visao.ajustarNaTela());
-      if (k === 'r') return executar(() => void cmd.dialogoRegiaoParaPeca());
+      if (k === 'r') return executar(() => (estado.caminhoId || !estado.selecao.vazia() ? pecaDaRegiaoAtual() : iniciarNovaPeca()));
       if (e.key === ',') return executar(() => cmd.preencherSelecao(true));
       if (e.key === '.') return executar(() => cmd.preencherSelecao(false));
       return;

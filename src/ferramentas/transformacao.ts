@@ -8,6 +8,7 @@ import { clonarCanvas, criarCanvas, ctx2d, limitesAlfa } from '../util';
 import type { Camada } from '../tipos';
 import { mostrarAviso } from '../interface/avisos';
 import { matrizesMundo } from '../rig';
+import { pixelsEfetivos } from '../efetivo';
 
 /** Camada mais à frente que tem pixel neste ponto (respeitando a prévia do rig). */
 export function camadaNoPonto(x: number, y: number): Camada | null {
@@ -22,7 +23,7 @@ export function camadaNoPonto(x: number, y: number): Camada | null {
       px = p.x; py = p.y;
     }
     if (px < 0 || py < 0 || px >= c.canvas.width || py >= c.canvas.height) continue;
-    if (ctx2d(c.canvas).getImageData(Math.floor(px), Math.floor(py), 1, 1).data[3] > 20) return c;
+    if (ctx2d(pixelsEfetivos(c, pose)).getImageData(Math.floor(px), Math.floor(py), 1, 1).data[3] > 20) return c;
   }
   return null;
 }
@@ -224,7 +225,7 @@ export class FerramentaTransformar implements Ferramenta {
     if (estado.modoRig) { mostrarAviso('Saia da prévia do rig para transformar.'); return; }
     if (!this.t || this.camada !== camadaAtiva()) this.preparar();
     if (!this.t) return;
-    const tol = 9 / this.visao().zoom;
+    const tol = (11 * estado.escalaUI) / this.visao().zoom;
     for (const h of this.alcas()) {
       if (Math.hypot(h.x - e.x, h.y - e.y) <= tol) {
         const anc = this.ponto(-h.hx, -h.hy);
@@ -309,8 +310,9 @@ export class FerramentaTransformar implements Ferramenta {
     for (const h of this.alcas()) {
       const p = v.docParaTela(h.x, h.y);
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000';
-      ctx.fillRect(p.x - 5, p.y - 5, 10, 10);
-      ctx.strokeRect(p.x - 5, p.y - 5, 10, 10);
+      const m = 6 * estado.escalaUI;
+      ctx.fillRect(p.x - m, p.y - m, m * 2, m * 2);
+      ctx.strokeRect(p.x - m, p.y - m, m * 2, m * 2);
     }
     const c = v.docParaTela(this.t.cx, this.t.cy);
     ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI * 2); ctx.stroke();
@@ -330,7 +332,7 @@ export class FerramentaPivo implements Ferramenta {
   aoPressionar(e: EventoPonteiro): void {
     const pose = poseAtiva();
     const v = this.visao();
-    const tol = 10 / v.zoom;
+    const tol = (12 * estado.escalaUI) / v.zoom;
     if (estado.modoRig) {
       // na prévia: arrastar sobre uma peça gira essa peça em volta do pivô dela
       const cam = camadaNoPonto(e.x, e.y) ?? camadaAtiva();

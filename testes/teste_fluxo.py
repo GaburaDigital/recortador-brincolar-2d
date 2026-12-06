@@ -65,8 +65,10 @@ with servidor() as url, sync_playwright() as p:
     print('limites frente:', lim)
     json.dump({'limites': lim}, open(os.path.join(saida, 'info.json'), 'w'))
 
-    # ---------- caneta Bézier: contornar o braço (de quem olha: direito) ----------
-    page.keyboard.press('b')
+    # ---------- assistente "Nova peça": contornar o braço (de quem olha: direito) ----------
+    page.click('.abas-direita .botao-peca')
+    page.wait_for_selector('.assistente')
+    foto(page, '04a_assistente_passo1')
     pts = [(625, 480), (717, 500), (770, 671), (750, 770), (691, 776), (651, 697), (625, 618)]
     for i, (x, y) in enumerate(pts):
         sx, sy = tela(page, x, y)
@@ -76,30 +78,62 @@ with servidor() as url, sync_playwright() as p:
             page.mouse.click(sx, sy)
         page.wait_for_timeout(60)
     sx, sy = tela(page, *pts[0])
-    page.mouse.click(sx, sy)  # fecha no primeiro nó
-    page.wait_for_timeout(300)
-    # entortar um segmento puxando a linha
+    page.mouse.click(sx, sy)  # fecha no primeiro nó -> passo 2
+    page.wait_for_selector('.assistente-nome')
+    # ainda dá para entortar o contorno no passo 2
     mx, my = tela(page, (625 + 717) / 2, (480 + 500) / 2)
     page.mouse.move(mx, my); page.mouse.down(); page.mouse.move(mx, my - 20, steps=4); page.mouse.up()
     page.wait_for_timeout(200)
-    foto(page, '04_bezier')
+    foto(page, '04_assistente_passo2')
     cam = page.evaluate("() => { const p = window.__rb.estado.projeto.poses[0]; return p.caminhos.map(c => [c.nome, c.nos.length, c.fechado]); }")
     print('caminhos:', cam)
     assert cam and cam[0][1] == 7 and cam[0][2], 'caminho deveria ter 7 nós e estar fechado'
-
-    # ---------- região -> peça ----------
-    page.click('text=Transformar em peça…')
-    page.wait_for_selector('.dialogo')
-    page.fill('.dialogo input[list=nomes-sugeridos]', 'braço dir')
-    sel_pai = page.locator('.dialogo select').last
-    sel_pai.select_option(label='base')
-    page.wait_for_timeout(200)
-    foto(page, '05_dialogo_peca')
-    page.click('.dialogo button.principal')
-    page.wait_for_timeout(1500)
-    camadas = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.map(c => [c.nome, c.paiId ? 'filho' : '-'])")
+    page.fill('.assistente-nome', 'braço dir')
+    page.click('.assistente button.principal')
+    page.wait_for_timeout(1200)
+    foto(page, '05_peca_criada')
+    camadas = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.map(c => [c.nome, c.paiId ? 'filho' : '-', c.cortes.length, !!c.regiao])")
     print('camadas após peça:', camadas)
-    assert any(n == 'braço dir' for n, _ in camadas)
+    assert any(n == 'braço dir' and r for n, _, __, r in camadas)
+    assert any(n == 'base' and k == 1 for n, _, k, __ in camadas), 'a base deveria ter 1 corte'
+
+    # ---------- corte reversível: desligar e ligar no painel Peça ----------
+    ALFA_BASE = """() => { const r = window.__rb; const p = r.estado.projeto.poses[0]; const b = p.camadas.find(c => c.nome === 'base');
+        const v = r.ctx.visao; v.desenhar(); const t = document.createElement('canvas'); t.width = p.largura; t.height = p.altura;
+        const x = t.getContext('2d'); x.drawImage(b.canvas, 0, 0);
+        for (const id of b.cortes) { const k = p.caminhos.find(c => c.id === id); }
+        return b.cortes.length; }"""
+    page.evaluate("() => { const r = window.__rb; r.estado.camadaId = r.estado.projeto.poses[0].camadas.find(c => c.nome === 'braço dir').id; r.ctx.visao.pedirDesenho(); }")
+    page.evaluate("() => document.querySelectorAll('.doca-aba')[1].click()")
+    page.evaluate("() => document.querySelectorAll('.doca-aba')[1].click()")
+    page.click('.doca-aba:has-text("Peça")')
+    page.wait_for_timeout(200)
+    page.locator('#corpo-baixo label.marcar', has_text='cortar de "base"').locator('input').uncheck()
+    page.wait_for_timeout(200)
+    cortes_off = page.evaluate(ALFA_BASE)
+    foto(page, '05b_corte_desligado')
+    page.locator('#corpo-baixo label.marcar', has_text='cortar de "base"').locator('input').check()
+    page.wait_for_timeout(200)
+    cortes_on = page.evaluate(ALFA_BASE)
+    print('cortes na base: desligado', cortes_off, '| ligado', cortes_on)
+    assert cortes_off == 0 and cortes_on == 1
+
+    # ---------- borracha + pincel Restaurar na peça ----------
+    CONTA_PECA = """() => { const c = window.__rb.estado.projeto.poses[0].camadas.find(c => c.nome === 'braço dir').canvas;
+        const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for (let i=3;i<d.length;i+=4) if (d[i]>128) n++; return n; }"""
+    n0 = page.evaluate(CONTA_PECA)
+    page.keyboard.press('Shift+E')
+    page.evaluate("() => { window.__rb.estado.borracha.tamanho = 60; }")
+    a1, a2 = tela(page, 700, 600), tela(page, 720, 700)
+    page.mouse.move(*a1); page.mouse.down(); page.mouse.move(*a2, steps=10); page.mouse.up()
+    n1 = page.evaluate(CONTA_PECA)
+    page.keyboard.press('y')
+    page.evaluate("() => { window.__rb.estado.restaurar.tamanho = 90; }")
+    page.mouse.move(*a1); page.mouse.down(); page.mouse.move(*a2, steps=10); page.mouse.up()
+    n2 = page.evaluate(CONTA_PECA)
+    print('pixels da peça: antes', n0, '| apagado', n1, '| restaurado', n2)
+    assert n1 < n0 and n2 > n1
+    foto(page, '05c_restaurar')
 
     # ---------- pivô e prévia do rig ----------
     page.keyboard.press('a')
@@ -153,7 +187,7 @@ with servidor() as url, sync_playwright() as p:
     foto(page, '07_lado_duplicado')
 
     # ---------- espelhar pose ----------
-    page.click('button:has-text("Espelhar pose")')
+    page.click('.abas-direita button:has-text("Espelhar")')
     page.wait_for_timeout(600)
     foto(page, '08_espelhada')
     poses = page.evaluate("() => window.__rb.estado.projeto.poses.map(p => p.id)")
@@ -176,7 +210,7 @@ with servidor() as url, sync_playwright() as p:
         page.keyboard.press('Control+o')
     fc.value.set_files(caminho_b)
     page.wait_for_timeout(1500)
-    reaberto = page.evaluate("() => window.__rb.estado.projeto.poses.map(p => [p.id, p.camadas.length, p.caminhos.length])")
+    reaberto = page.evaluate("() => window.__rb.estado.projeto.poses.map(p => [p.id, p.camadas.length, p.caminhos.length, !!p.fonte, p.camadas.reduce((n, c) => n + c.cortes.length, 0)])")
     print('reaberto:', reaberto)
     foto(page, '09_reaberto')
     nav.close()

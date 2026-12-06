@@ -29,6 +29,11 @@ export const ICONES: Record<string, string> = {
     <path d="M16.5 4.1l3.4 3.4 1-1a1.2 1.2 0 0 0 0-1.7l-1.7-1.7a1.2 1.2 0 0 0-1.7 0z" fill="#e88" stroke="#5c4500" stroke-width=".9"/>`),
   borracha: svg(`<path d="M3 15l8-8 7 7-5 5H8z" fill="#f2f2f2" stroke="#333" stroke-width="1"/><path d="M11 7l3-3 7 7-3 3z" fill="#e57373" stroke="#333" stroke-width="1"/>
     <path d="M8 19h12" stroke="#333" stroke-width="1"/>`),
+  restaurar: svg(`<path d="M20.5 3.5c-3 1-8 6-10 9l1.8 1.8c3-2 8-7 9-10z" fill="#c98d4b" stroke="#5a3d1e" stroke-width=".9"/>
+    <path d="M8.8 14.2c-2.5 0-3.8 2-4 4-.1 1.5-1 2-2 2.3 3 .8 7 .2 7.6-3.2z" fill="#2ecc71" stroke="#145a32" stroke-width=".9"/>
+    <path d="M3 8a6 6 0 0 1 9-5" fill="none" stroke="#c0392b" stroke-width="1.8"/><path d="M2 4.5L3 8.3l3.6-1.2" fill="none" stroke="#c0392b" stroke-width="1.6"/>`),
+  tesoura: svg(`<circle cx="6" cy="18" r="3" fill="none" stroke="#c0392b" stroke-width="2"/><circle cx="18" cy="18" r="3" fill="none" stroke="#c0392b" stroke-width="2"/>
+    <path d="M8 16L18 3M16 16L6 3" stroke="#444" stroke-width="2"/>`),
   balde: svg(`<path d="M5 10l7-6 7 7-7 7z" fill="#bdc3c7" stroke="#333" stroke-width="1"/><path d="M5 10l7 8" stroke="#333"/>
     <path d="M19 11c1 2 2.5 4 2.5 5.5a2 2 0 0 1-4 0c0-1.5 1-3 1.5-5.5z" fill="#2f6fb3" stroke="#132c4d" stroke-width=".8"/>`),
   contagotas: svg(`<path d="M15 3.5l5.5 5.5-2 2-1.2-1.2-8 8L6 19l-2 1 1-2 1.2-3.3 8-8L13 5.5z" fill="#ddd" stroke="#333" stroke-width=".9"/>

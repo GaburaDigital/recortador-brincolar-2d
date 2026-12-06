@@ -5,16 +5,23 @@ import JSZip from 'jszip';
 import { estado, novaPose } from './estado';
 import { VERSAO_FORMATO } from './tipos';
 import type { Camada, Pose, Projeto } from './tipos';
+import { pixelsEfetivos } from './efetivo';
 import { blobParaCanvas, canvasParaBlob, criarCanvas, ctx2d, limitesAlfa, paraIdAscii } from './util';
 
 interface CamadaJson {
   id: string; nome: string; id_arquivo: string; arquivo: string; visivel: boolean; opacidade: number; travar_alfa: boolean;
   tipo: Camada['tipo']; pai_id: string | null; pivo: { x: number; y: number } | null; comentario: string;
+  /** v2: regiões que furam esta camada (corte não destrutivo) */
+  cortes?: string[];
+  /** v2: região de onde a peça nasceu */
+  regiao?: { caminho_id: string; margem: number } | null;
 }
 
 interface PoseJson {
   id: string; nome: string; largura: number; altura: number; comentario: string;
   camadas: CamadaJson[]; caminhos: Pose['caminhos'];
+  /** v2: imagem original da pose (sem fundo) */
+  fonte?: string | null;
 }
 
 interface ProjetoJson {
@@ -53,6 +60,10 @@ async function montarZip(p: Projeto, comPecas: boolean): Promise<JSZip> {
     const nomes = nomesDeArquivo(pose);
     const pj: PoseJson = { id: pose.id, nome: pose.nome, largura: pose.largura, altura: pose.altura, comentario: pose.comentario, camadas: [], caminhos: pose.caminhos };
     pecasInfo[pose.id] = [];
+    if (pose.fonte) {
+      pj.fonte = `fontes/${pose.id}.png`;
+      zip.file(pj.fonte, await canvasParaBlob(pose.fonte));
+    }
     for (let i = 0; i < pose.camadas.length; i++) {
       const c = pose.camadas[i];
       const idArq = nomes.get(c.id)!;
@@ -61,13 +72,16 @@ async function montarZip(p: Projeto, comPecas: boolean): Promise<JSZip> {
       pj.camadas.push({
         id: c.id, nome: c.nome, id_arquivo: idArq, arquivo, visivel: c.visivel, opacidade: c.opacidade, travar_alfa: c.travarAlfa,
         tipo: c.tipo, pai_id: c.paiId, pivo: c.pivo, comentario: c.comentario,
+        cortes: c.cortes, regiao: c.regiao ? { caminho_id: c.regiao.caminhoId, margem: c.regiao.margem } : null,
       });
       if (comPecas && c.visivel) {
         // peça recortada só no tamanho do desenho, com a posição guardada
-        const lim = limitesAlfa(c.canvas, 0);
+        // a peça exportada já sai com os cortes aplicados
+        const efetivo = pixelsEfetivos(c, pose);
+        const lim = limitesAlfa(efetivo, 0);
         if (!lim) continue;
         const peca = criarCanvas(lim.l, lim.a);
-        ctx2d(peca).drawImage(c.canvas, lim.x, lim.y, lim.l, lim.a, 0, 0, lim.l, lim.a);
+        ctx2d(peca).drawImage(efetivo, lim.x, lim.y, lim.l, lim.a, 0, 0, lim.l, lim.a);
         const arqPeca = `pecas/${pose.id}/${idArq}.png`;
         zip.file(arqPeca, await canvasParaBlob(peca));
         const pai = c.paiId ? nomes.get(c.paiId) ?? null : null;
@@ -86,8 +100,9 @@ async function montarZip(p: Projeto, comPecas: boolean): Promise<JSZip> {
       `Recortador Brincolar 2D — ${p.nome}`,
       '',
       'projeto.json  -> projeto completo (abre de novo na ferramenta se renomear o .zip para .brincolar)',
-      'camadas/      -> cada camada no tamanho cheio da pose (PNG)',
-      'pecas/        -> cada peça recortada só no tamanho do desenho (PNG)',
+      'fontes/       -> imagem original de cada pose, sem fundo (nunca é alterada)',
+      'camadas/      -> cada camada no tamanho cheio da pose, SEM os cortes aplicados (PNG)',
+      'pecas/        -> cada peça já com os cortes aplicados, só no tamanho do desenho (PNG)',
       'pecas.json    -> posição, pai, pivô e comentário de cada peça',
       '',
       'Coordenadas em pixels, origem no canto superior esquerdo da pose. "esq/dir" = de quem olha.',
@@ -119,6 +134,7 @@ export async function abrirBrincolar(dados: Blob | ArrayBuffer): Promise<Projeto
     const pose = novaPose(pj.id, pj.nome, pj.largura, pj.altura);
     pose.comentario = pj.comentario ?? '';
     pose.caminhos = pj.caminhos ?? [];
+    if (pj.fonte && zip.file(pj.fonte)) pose.fonte = await blobParaCanvas(await zip.file(pj.fonte)!.async('blob'));
     for (const cj of pj.camadas) {
       const arq = zip.file(cj.arquivo);
       let canvas = criarCanvas(pj.largura, pj.altura);
@@ -130,7 +146,13 @@ export async function abrirBrincolar(dados: Blob | ArrayBuffer): Promise<Projeto
       pose.camadas.push({
         id: cj.id, nome: cj.nome, canvas, visivel: cj.visivel, opacidade: cj.opacidade, travarAlfa: cj.travar_alfa,
         tipo: cj.tipo, paiId: cj.pai_id, pivo: cj.pivo, comentario: cj.comentario ?? '', rotacaoTeste: 0,
+        cortes: cj.cortes ?? [], regiao: cj.regiao ? { caminhoId: cj.regiao.caminho_id, margem: cj.regiao.margem } : null,
       });
+    }
+    // arquivos da versão 1 não tinham o original guardado: usamos a camada "base" mais ao fundo
+    if (!pose.fonte) {
+      const base = pose.camadas.find(c => c.tipo === 'base' && c.visivel) ?? pose.camadas.find(c => c.tipo === 'base');
+      if (base) { pose.fonte = criarCanvas(pose.largura, pose.altura); ctx2d(pose.fonte).drawImage(base.canvas, 0, 0); }
     }
     projeto.poses.push(pose);
   }
