@@ -160,6 +160,7 @@ function conteudo(): HTMLElement {
       el('div', { class: 'dica' }, 'Clique: cor de frente. Ctrl+clique ou botão direito: cor de fundo.'));
     case 'mover': return el('div', {},
       caixaMarcar('Escolher a camada pelo clique', fer.mover.escolherPeloClique, v => (fer.mover.escolherPeloClique = v)),
+      caixaMarcar('Levar junto os filhos (membro inteiro)', fer.mover.moverFilhos, v => (fer.mover.moverFilhos = v)),
       el('div', { class: 'dica' }, 'Arraste para mover a camada ativa (Alt+arraste escolhe a camada sob o mouse). Com seleção, move só os pixels selecionados. Setas: 1 px; Shift+setas: 10 px. Shift trava na horizontal/vertical.'));
     case 'transformar': return opcoesTransformar();
     case 'bezier': return opcoesBezier();
@@ -170,6 +171,7 @@ function conteudo(): HTMLElement {
       el('div', { class: 'linha-botoes' },
         el('button', { onclick: () => cmd.pivoNoCentro() }, 'Pivô no centro da peça'),
         el('button', { class: estado.modoRig ? 'ligado' : '', onclick: () => cmd.alternarRig() }, estado.modoRig ? 'Sair da prévia' : 'Prévia do rig')));
+    case 'alfinete': return el('div', { class: 'dica' }, 'Clique no desenho para prender um comentário numerado (ex.: "esta mecha balança"). Clique num alfinete para editar ou apagar; arraste para mudar de lugar. A lista fica na aba Notas.');
     case 'zoom': return el('div', { class: 'dica' }, 'Clique aproxima; Ctrl+clique afasta. Também: Ctrl+roda do mouse, tecla 1 (100%), Shift+Ctrl+J (caber).');
   }
   return el('div');

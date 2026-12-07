@@ -5,7 +5,7 @@ import { estado, poseAtiva, criarCamada, inserirCamada, avisar, acharCamada, nom
 import { pixelsEfetivos } from './efetivo';
 import { registrar } from './historico';
 import { caminhoParaMascara, espelharCaminho } from './bezier';
-import { clonarCanvas, criarCanvas, ctx2d, expandirMascara, novoId } from './util';
+import { clonarCanvas, criarCanvas, ctx2d, expandirMascara, limitesAlfa, novoId } from './util';
 import type { Camada, Pose } from './tipos';
 
 export interface OpcoesNovaPeca {
@@ -91,6 +91,8 @@ export function criarPeca(o: OpcoesNovaPeca): Camada | null {
     const base = alvos[0];
     const rem = criarCamada(nomeUnico(`remendo ${nova.nome}`), 'remendo', pose);
     rem.comentario = `Tapa o buraco que "${nova.nome}" deixou em "${base.nome}". Pode apagar se não precisar.`;
+    // o remendo anda junto com a camada que ele tapa (ex.: a cabeça)
+    rem.paiId = base.id;
     if (o.remendo === 'rascunho') {
       // o rascunho é calculado numa cópia da base já com o buraco; só a parte do buraco vai para o remendo
       const comBuraco = clonarCanvas(pixelsEfetivos(base, pose));
@@ -231,37 +233,91 @@ export interface OpcoesDuplicarTras {
   escurecer: number; // 0..1
   dx: number;
   dy: number;
-  posicao: 'atras_da_original' | 'fundo';
+  /** atrás do corpo (abaixo da base), logo atrás de cada original, ou no fundo de tudo */
+  posicao: 'atras_do_corpo' | 'atras_da_original' | 'fundo';
   espelhar: boolean;
+  sufixo: string;
 }
 
-/** Duplica a peça (ex.: perna da frente) para usar atrás, um pouco mais escura e deslocada. */
-export function duplicarParaTras(o: OpcoesDuplicarTras): Camada | null {
+/** Peça + todos os descendentes (ex.: braço → antebraço → mão). */
+export function membroCompleto(id: string, pose: Pose = poseAtiva()): Camada[] {
+  const res: Camada[] = [];
+  const visitar = (pid: string) => {
+    const c = acharCamada(pid, pose);
+    if (!c || res.includes(c)) return;
+    res.push(c);
+    for (const f of pose.camadas) if (f.paiId === pid) visitar(f.id);
+  };
+  visitar(id);
+  return res;
+}
+
+/**
+ * Duplica várias peças de uma vez (um membro inteiro) para o lado de trás.
+ * A hierarquia entre as cópias é mantida: a cópia do antebraço fica filha da cópia do braço.
+ */
+export function duplicarMembro(ids: string[], o: OpcoesDuplicarTras): Camada[] {
   const pose = poseAtiva();
-  const orig = acharCamada(estado.camadaId);
-  if (!orig) return null;
-  registrar('Duplicar peça para trás');
-  const pix = criarCanvas(pose.largura, pose.altura);
-  const c = ctx2d(pix);
-  if (o.espelhar) {
-    c.save(); c.translate(pose.largura, 0); c.scale(-1, 1);
-    c.drawImage(pixelsEfetivos(orig, pose), -o.dx, o.dy);
-    c.restore();
-  } else c.drawImage(pixelsEfetivos(orig, pose), o.dx, o.dy);
-  if (o.escurecer > 0) {
-    c.save();
-    c.globalCompositeOperation = 'source-atop';
-    c.fillStyle = `rgba(0,0,0,${o.escurecer})`;
-    c.fillRect(0, 0, pix.width, pix.height);
-    c.restore();
+  const originais = pose.camadas.filter(c => ids.includes(c.id)); // na ordem de desenho
+  if (!originais.length) return [];
+  registrar(originais.length > 1 ? 'Duplicar membro para trás' : 'Duplicar peça para trás');
+  // eixo do espelho: centro do membro inteiro
+  let x0 = Infinity, x1 = -Infinity;
+  for (const c of originais) {
+    const lim = limitesAlfa(pixelsEfetivos(c, pose));
+    if (lim) { x0 = Math.min(x0, lim.x); x1 = Math.max(x1, lim.x + lim.l); }
   }
-  const nova = criarCamada(nomeUnico(`${orig.nome} trás`), 'peca', pose, pix);
-  nova.paiId = orig.paiId;
-  if (orig.pivo) nova.pivo = o.espelhar ? { x: pose.largura - orig.pivo.x + o.dx, y: orig.pivo.y + o.dy } : { x: orig.pivo.x + o.dx, y: orig.pivo.y + o.dy };
-  nova.comentario = `Cópia de "${orig.nome}" para o lado de trás.`;
-  inserirCamada(nova, pose, o.posicao === 'fundo' ? 0 : pose.camadas.indexOf(orig));
+  const eixo = isFinite(x0) ? (x0 + x1) / 2 : pose.largura / 2;
+  const espX = (x: number) => (o.espelhar ? 2 * eixo - x : x) + o.dx;
+
+  const mapa = new Map<string, Camada>();
+  for (const orig of originais) {
+    const pix = criarCanvas(pose.largura, pose.altura);
+    const c = ctx2d(pix);
+    c.save();
+    if (o.espelhar) { c.translate(2 * eixo + o.dx, o.dy); c.scale(-1, 1); } else c.translate(o.dx, o.dy);
+    c.drawImage(pixelsEfetivos(orig, pose), 0, 0);
+    c.restore();
+    if (o.escurecer > 0) {
+      c.save();
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = `rgba(0,0,0,${o.escurecer})`;
+      c.fillRect(0, 0, pix.width, pix.height);
+      c.restore();
+    }
+    const nova = criarCamada(nomeUnico(`${orig.nome}${o.sufixo}`), 'peca', pose, pix);
+    if (orig.pivo) nova.pivo = { x: Math.round(espX(orig.pivo.x)), y: orig.pivo.y + o.dy };
+    nova.comentario = `Cópia de "${orig.nome}" para o lado de trás.`;
+    mapa.set(orig.id, nova);
+  }
+  // pais: se o pai também foi copiado, a cópia é filha da cópia; senão, do mesmo pai do original
+  for (const orig of originais) {
+    const nova = mapa.get(orig.id)!;
+    nova.paiId = orig.paiId ? mapa.get(orig.paiId)?.id ?? orig.paiId : null;
+  }
+  // ordem de desenho
+  if (o.posicao === 'atras_da_original') {
+    for (const orig of originais) pose.camadas.splice(pose.camadas.indexOf(orig), 0, mapa.get(orig.id)!);
+  } else {
+    let idx = 0;
+    if (o.posicao === 'atras_do_corpo') {
+      const base = baseSugerida(pose);
+      idx = base ? pose.camadas.indexOf(base) : 0;
+    }
+    pose.camadas.splice(idx, 0, ...originais.map(c => mapa.get(c.id)!));
+  }
+  const copias = originais.map(c => mapa.get(c.id)!);
+  // ativa = a cópia mais alta na hierarquia (para mover o membro todo)
+  const raiz = copias.find(c => !copias.some(p => p.id === c.paiId)) ?? copias[0];
+  estado.camadaId = raiz.id;
   avisar('estrutura', 'documento');
-  return nova;
+  return copias;
+}
+
+/** Compatibilidade: duplica só a peça ativa. */
+export function duplicarParaTras(o: OpcoesDuplicarTras): Camada | null {
+  if (!estado.camadaId) return null;
+  return duplicarMembro([estado.camadaId], o)[0] ?? null;
 }
 
 export function duplicarCamada(): Camada | null {
@@ -270,7 +326,8 @@ export function duplicarCamada(): Camada | null {
   if (!orig) return null;
   registrar('Duplicar camada');
   const nova: Camada = { ...orig, id: novoId('cam'), nome: nomeUnico(`${orig.nome} cópia`), canvas: clonarCanvas(orig.canvas),
-    pivo: orig.pivo ? { ...orig.pivo } : null, cortes: [...orig.cortes], regiao: orig.regiao ? { ...orig.regiao } : null };
+    pivo: orig.pivo ? { ...orig.pivo } : null, cortes: [...orig.cortes], regiao: orig.regiao ? { ...orig.regiao } : null, expressao: null };
+  // cópia de olho/boca não vira outro olho/boca: leva só a versão que está aparecendo
   inserirCamada(nova, pose, pose.camadas.indexOf(orig) + 1);
   avisar('estrutura', 'documento');
   return nova;
@@ -329,9 +386,12 @@ export function espelharPose(origem: Pose): Pose {
       pivo: c.pivo ? { x: origem.largura - c.pivo.x, y: c.pivo.y } : null,
       rotacaoTeste: 0,
       cortes: c.cortes.map(id => mapaCaminhos.get(id)).filter((x): x is string => !!x),
+      expressao: c.expressao ? espelharExpressao(c.expressao) : null,
       regiao: c.regiao && mapaCaminhos.has(c.regiao.caminhoId) ? { ...c.regiao, caminhoId: mapaCaminhos.get(c.regiao.caminhoId)! } : null,
     };
   });
+  // com expressão, o canvas da camada é a versão ativa espelhada
+  for (const c of nova.camadas) if (c.expressao) c.canvas = c.expressao.versoes[c.expressao.ativa];
   nova.caminhos = JSON.parse(JSON.stringify(origem.caminhos));
   for (const cam of nova.caminhos) { espelharCaminho(cam, origem.largura); cam.id = mapaCaminhos.get(cam.id)!; cam.nome = trocarLadoNoNome(cam.nome); }
   if (origem.fonte) { nova.fonte = clonarCanvas(origem.fonte); espelharCanvas(nova.fonte, true); }
@@ -355,4 +415,12 @@ export function importarDesenho(img: HTMLCanvasElement, nome: string): Camada {
   inserirCamada(nova, pose);
   avisar('estrutura', 'documento');
   return nova;
+}
+
+function espelharExpressao(e: NonNullable<Camada['expressao']>): NonNullable<Camada['expressao']> {
+  const versoes: Record<string, HTMLCanvasElement> = {};
+  for (const [v, cv] of Object.entries(e.versoes)) { const n = clonarCanvas(cv); espelharCanvas(n, true); versoes[v] = n; }
+  // o olho esquerdo (de quem olha) vira o direito depois de espelhar
+  const slot = e.slot === 'olho_esq' ? 'olho_dir' : e.slot === 'olho_dir' ? 'olho_esq' : e.slot;
+  return { slot, ativa: e.ativa, versoes };
 }

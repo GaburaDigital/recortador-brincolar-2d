@@ -8,8 +8,10 @@ import { dialogoImportar, adivinharPose } from './importar';
 import { mostrarAviso } from './avisos';
 import { abrirBrincolar, gerarBrincolar, gerarZipExportacao, lerAutoSalvo, apagarAutoSalvo } from '../arquivo';
 import { baixarBlob, blobParaCanvas, clonarCanvas, criarCanvas, ctx2d, expandirMascara, limitesAlfa, paraIdAscii } from '../util';
-import { duplicarParaTras, espelharPose, importarDesenho, taparBuraco, duplicarCamada, espelharCamada, trazerDoOriginal, camadaDoOriginal } from '../pecas';
+import { duplicarMembro, membroCompleto, type OpcoesDuplicarTras, espelharPose, importarDesenho, taparBuraco, duplicarCamada, espelharCamada, trazerDoOriginal, camadaDoOriginal } from '../pecas';
 import { pecaDaRegiaoAtual } from './assistentePeca';
+import { gerarPacoteAnimacao, type OpcoesExportacao } from '../exportarAnimacao';
+import { abrirAnimacoes, garantirAnimacoesPadrao } from './animacoes';
 import { zerarRig } from '../rig';
 
 export const NOMES_SUGERIDOS = [
@@ -153,6 +155,44 @@ export async function recuperarAutoSalvo(perguntar = true): Promise<void> {
   avisar('projeto');
   ctx.visao.ajustarNaTela();
   mostrarAviso('Trabalho recuperado.', 'ok');
+}
+
+// ---------- exportar para animação ----------
+export async function dialogoExportarAnimacao(): Promise<void> {
+  if (!estado.projeto.poses.some(p => p.camadas.length)) { mostrarAviso('Nada para exportar ainda.', 'erro'); return; }
+  garantirAnimacoesPadrao();
+  const o: OpcoesExportacao = { web: true, desktop: true, escala: 1, qualidadeWeb: 0.9, incluirProjeto: true };
+  const selEscala = el('select', {}, el('option', { value: '1' }, '100% (padrão)'), el('option', { value: '0.75' }, '75%'), el('option', { value: '0.5' }, '50% (bem leve)')) as HTMLSelectElement;
+  selEscala.addEventListener('change', () => (o.escala = Number(selEscala.value)));
+  const avisos: string[] = [];
+  for (const p of estado.projeto.poses) {
+    if (!p.camadas.length) continue;
+    const semPivo = p.camadas.filter(c => c.visivel && c.paiId && !c.pivo).map(c => c.nome);
+    if (semPivo.length) avisos.push(`${p.nome}: sem pivô — ${semPivo.join(', ')}`);
+  }
+  const corpo = el('div', {},
+    el('p', {}, 'Gera o ZIP que você me envia para eu montar a página de prévia das animações (Three.js).'),
+    caixaMarcar('Web: atlas WebP (leve, para navegador)', o.web, v => (o.web = v)),
+    caixaMarcar('Desktop: atlas PNG (sem perda)', o.desktop, v => (o.desktop = v)),
+    controleDeslizante('Qualidade WebP', 50, 100, 1, o.qualidadeWeb * 100, v => (o.qualidadeWeb = v / 100), '%'),
+    el('label', { class: 'campo' }, 'Escala das imagens', selEscala),
+    caixaMarcar('Incluir o projeto .brincolar (para eu poder ajustar peças)', o.incluirProjeto, v => (o.incluirProjeto = v)),
+    el('div', { class: 'dica' }, `Animações descritas: ${estado.projeto.animacoes.map(a => a.nome).join(', ')}. Edite em Notas → 🎬 Animações.`),
+    avisos.length ? el('div', { class: 'dica', style: 'color:#a33' }, 'Atenção — ' + avisos.join(' | ')) : null,
+  );
+  const r = await abrirDialogo('🎬 Exportar para animação', corpo, [
+    { rotulo: 'Cancelar', valor: 'n' }, { rotulo: 'Editar animações…', valor: 'anim' }, { rotulo: 'Exportar ZIP', valor: 's', principal: true },
+  ], 520);
+  if (r === 'anim') { await abrirAnimacoes(); return dialogoExportarAnimacao(); }
+  if (r !== 's') return;
+  if (!o.web && !o.desktop) { mostrarAviso('Escolha Web, Desktop ou os dois.', 'erro'); return; }
+  try {
+    const b = await gerarPacoteAnimacao(o, t => mostrarAviso(t));
+    baixarBlob(b, `${paraIdAscii(estado.projeto.nome)}_animacao.zip`);
+    mostrarAviso('Pacote de animação exportado.', 'ok');
+  } catch (e) {
+    mostrarAviso('Falhou: ' + (e as Error).message, 'erro');
+  }
 }
 
 // ---------- camadas ----------
@@ -333,26 +373,72 @@ export function novaCamadaDoOriginal(): void {
   else mostrarAviso('Camada "original" criada com a imagem inteira da pose.', 'ok');
 }
 
+/**
+ * "Duplicar membro": escolha as peças (marcar uma marca os filhos dela: braço → antebraço → mão)
+ * e cria as cópias para o lado de trás, mantendo a hierarquia.
+ */
 export async function dialogoDuplicarParaTras(): Promise<void> {
-  const c = exigirCamada();
-  if (!c) return;
-  const o = { escurecer: 0.2, dx: 12, dy: 0, posicao: 'atras_da_original' as 'atras_da_original' | 'fundo', espelhar: false };
-  const selPos = el('select', {}, el('option', { value: 'atras_da_original' }, 'Logo atrás da original'), el('option', { value: 'fundo' }, 'No fundo de tudo')) as HTMLSelectElement;
+  const pose = poseAtiva();
+  const candidatas = pose.camadas.filter(c => c.visivel && c.tipo !== 'base' && c.tipo !== 'remendo');
+  if (!candidatas.length) { mostrarAviso('Crie as peças primeiro (✂ Nova peça).', 'erro'); return; }
+  const marcadas = new Set<string>();
+  const ativa = acharCamada(estado.camadaId);
+  if (ativa && candidatas.includes(ativa)) membroCompleto(ativa.id).forEach(c => marcadas.add(c.id));
+
+  const o = { escurecer: 0.2, dx: 14, dy: 0, posicao: 'atras_do_corpo' as OpcoesDuplicarTras['posicao'], espelhar: false, sufixo: ' trás' };
+  const arvore = el('div', { class: 'arvore-membro' });
+  const caixas = new Map<string, HTMLInputElement>();
+  const desenharArvore = () => {
+    arvore.innerHTML = '';
+    const ids = new Set(candidatas.map(c => c.id));
+    const nivel = (paiId: string | null, prof: number) => {
+      for (const c of [...candidatas].reverse()) {
+        const paiReal = c.paiId && ids.has(c.paiId) ? c.paiId : null;
+        if (paiReal !== paiId) continue;
+        const cb = el('input', { type: 'checkbox' }) as HTMLInputElement;
+        cb.checked = marcadas.has(c.id);
+        cb.addEventListener('change', () => {
+          // marcar/desmarcar leva junto os filhos
+          for (const m of membroCompleto(c.id)) { if (cb.checked) marcadas.add(m.id); else marcadas.delete(m.id); }
+          desenharArvore();
+        });
+        caixas.set(c.id, cb);
+        arvore.append(el('label', { class: 'marcar', style: `padding-left:${prof * 18}px` }, cb, ` ${prof ? '└ ' : ''}${c.nome}`));
+        nivel(c.id, prof + 1);
+      }
+    };
+    nivel(null, 0);
+  };
+  desenharArvore();
+  const selPos = el('select', {},
+    el('option', { value: 'atras_do_corpo' }, 'Atrás do corpo (abaixo da base)'),
+    el('option', { value: 'atras_da_original' }, 'Logo atrás de cada peça original'),
+    el('option', { value: 'fundo' }, 'No fundo de tudo')) as HTMLSelectElement;
   selPos.addEventListener('change', () => (o.posicao = selPos.value as typeof o.posicao));
-  const corpo = el('div', {},
-    el('p', {}, `Cria uma cópia de "${c.nome}" para usar atrás (ex.: a perna ou o braço escondido na pose de lado).`),
-    controleDeslizante('Escurecer', 0, 70, 1, o.escurecer * 100, v => (o.escurecer = v / 100), '%'),
-    controleDeslizante('Deslocar X', -200, 200, 1, o.dx, v => (o.dx = v), 'px'),
-    controleDeslizante('Deslocar Y', -200, 200, 1, o.dy, v => (o.dy = v), 'px'),
-    caixaMarcar('Espelhar na horizontal', o.espelhar, v => (o.espelhar = v)),
-    el('label', { class: 'campo' }, 'Posição na ordem de desenho', selPos),
-    el('div', { class: 'dica' }, 'Depois você ajusta com a ferramenta Transformar, que já abre selecionada.'),
+  const inpSufixo = el('input', { type: 'text', value: o.sufixo }) as HTMLInputElement;
+  inpSufixo.addEventListener('input', () => (o.sufixo = inpSufixo.value));
+  const corpo = el('div', { class: 'duplicar-membro' },
+    el('div', {},
+      el('b', {}, 'Peças do membro'),
+      el('div', { class: 'dica' }, 'Marcar uma peça marca os filhos dela (ex.: braço → antebraço → mão).'),
+      arvore),
+    el('div', {},
+      controleDeslizante('Escurecer', 0, 70, 1, o.escurecer * 100, v => (o.escurecer = v / 100), '%'),
+      controleDeslizante('Deslocar X', -300, 300, 1, o.dx, v => (o.dx = v), 'px'),
+      controleDeslizante('Deslocar Y', -300, 300, 1, o.dy, v => (o.dy = v), 'px'),
+      caixaMarcar('Espelhar o membro (no próprio lugar)', o.espelhar, v => (o.espelhar = v)),
+      el('label', { class: 'campo' }, 'Ordem de desenho', selPos),
+      el('label', { class: 'campo' }, 'Final do nome das cópias', inpSufixo),
+      el('div', { class: 'dica' }, 'Depois a ferramenta Mover já vem escolhida e leva o membro inteiro junto.')),
   );
-  const r = await abrirDialogo('Duplicar peça para trás', corpo, [{ rotulo: 'Cancelar', valor: 'n' }, { rotulo: 'Duplicar', valor: 's', principal: true }]);
+  const r = await abrirDialogo('Duplicar membro para trás', corpo, [{ rotulo: 'Cancelar', valor: 'n' }, { rotulo: 'Duplicar', valor: 's', principal: true }], 640);
   if (r !== 's') return;
-  if (duplicarParaTras(o)) {
-    escolherFerramenta('transformar');
-    ctx.ferramentas.transformar.preparar();
+  if (!marcadas.size) { mostrarAviso('Nenhuma peça marcada.', 'erro'); return; }
+  const copias = duplicarMembro([...marcadas], o);
+  if (copias.length) {
+    ctx.ferramentas.mover.moverFilhos = true;
+    escolherFerramenta('mover');
+    mostrarAviso(`${copias.length} peça(s) duplicada(s). Arraste para posicionar o membro.`, 'ok');
   }
 }
 
@@ -413,7 +499,7 @@ export function mostrarAtalhos(): void {
   const linhas: [string, string][] = [
     ['M', 'Mover'], ['Shift+T', 'Transformar'], ['R / E / F', 'Seleção retângulo / elipse / laço'], ['U', 'Varinha mágica'],
     ['Shift+O', 'Selecionar por cor'], ['B', 'Caneta Bézier'], ['P / N', 'Pincel / Lápis'], ['Shift+E', 'Borracha'],
-    ['Shift+B', 'Balde'], ['Y', 'Pincel Restaurar do original'], ['O', 'Conta-gotas'], ['A', 'Pivô'], ['Z', 'Lupa'], ['[ e ]', 'Diminuir / aumentar pincel'],
+    ['Shift+B', 'Balde'], ['Y', 'Pincel Restaurar do original'], ['K', 'Alfinete (comentário)'], ['Shift+Ctrl+E', 'Exportar para animação'], ['O', 'Conta-gotas'], ['A', 'Pivô'], ['Z', 'Lupa'], ['[ e ]', 'Diminuir / aumentar pincel'],
     ['X', 'Trocar cores'], ['D', 'Cores padrão'], ['Ctrl+Z / Ctrl+Y', 'Desfazer / refazer'], ['Ctrl+A', 'Selecionar tudo'],
     ['Shift+Ctrl+A', 'Nenhuma seleção'], ['Ctrl+I', 'Inverter seleção'], ['Ctrl+C / X / V', 'Copiar / recortar / colar como camada'],
     ['Delete', 'Limpar seleção na camada'], ['Ctrl+, / Ctrl+.', 'Preencher com cor de frente / fundo'],

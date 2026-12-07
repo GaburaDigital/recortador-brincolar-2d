@@ -33,12 +33,28 @@ export class FerramentaMover implements Ferramenta {
   nome = 'mover';
   cursor = 'move';
   escolherPeloClique = false;
+  /** leva junto os filhos (ex.: mover o braço leva antebraço e mão) */
+  moverFilhos = true;
   private ini: { x: number; y: number } | null = null;
   private dx = 0;
   private dy = 0;
   private camada: Camada | null = null;
+  private grupo: Camada[] = [];
   private flutuante: HTMLCanvasElement | null = null; // pixels selecionados sendo movidos
   private base: HTMLCanvasElement | null = null;
+
+  private montarGrupo(cam: Camada): Camada[] {
+    if (!this.moverFilhos || !estado.selecao.vazia()) return [cam];
+    const pose = poseAtiva();
+    const res: Camada[] = [];
+    const visitar = (c: Camada) => {
+      if (res.includes(c)) return;
+      res.push(c);
+      for (const f of pose.camadas) if (f.paiId === c.id) visitar(f);
+    };
+    visitar(cam);
+    return res;
+  }
 
   aoPressionar(e: EventoPonteiro): void {
     let cam = camadaAtiva();
@@ -49,6 +65,7 @@ export class FerramentaMover implements Ferramenta {
     if (!cam) { mostrarAviso('Nenhuma camada ativa.'); return; }
     if (estado.modoRig) { mostrarAviso('Na prévia do rig use a ferramenta Pivô para girar as peças.'); return; }
     this.camada = cam;
+    this.grupo = this.montarGrupo(cam);
     this.ini = { x: e.x, y: e.y };
     this.dx = this.dy = 0;
     if (!estado.selecao.vazia()) {
@@ -69,13 +86,14 @@ export class FerramentaMover implements Ferramenta {
   }
   aoSoltar(): void {
     if (!this.camada || !this.ini) return;
-    if (this.dx || this.dy) this.aplicar(this.camada, this.dx, this.dy);
-    this.ini = null; this.camada = null; this.flutuante = this.base = null;
+    if (this.dx || this.dy) this.aplicar(this.grupo, this.dx, this.dy);
+    this.ini = null; this.camada = null; this.grupo = []; this.flutuante = this.base = null;
   }
-  private aplicar(cam: Camada, dx: number, dy: number): void {
-    registrar('Mover', [cam.id]);
-    const c = ctx2d(cam.canvas);
+  private aplicar(grupo: Camada[], dx: number, dy: number): void {
+    registrar(grupo.length > 1 ? 'Mover membro' : 'Mover', grupo.map(c => c.id));
     if (this.flutuante && this.base) {
+      const cam = grupo[0];
+      const c = ctx2d(cam.canvas);
       c.clearRect(0, 0, cam.canvas.width, cam.canvas.height);
       c.drawImage(this.base, 0, 0);
       c.drawImage(this.flutuante, dx, dy);
@@ -85,13 +103,20 @@ export class FerramentaMover implements Ferramenta {
       ctx2d(nova).drawImage(m, dx, dy);
       estado.selecao.combinar(nova, 'substituir');
     } else {
-      const copia = clonarCanvas(cam.canvas);
-      c.clearRect(0, 0, cam.canvas.width, cam.canvas.height);
-      c.drawImage(copia, dx, dy);
+      for (const cam of grupo) {
+        // olho/boca: todas as versões andam juntas
+        const lista = cam.expressao ? Object.values(cam.expressao.versoes) : [cam.canvas];
+        for (const cv of lista) {
+          const copia = clonarCanvas(cv);
+          const c = ctx2d(cv);
+          c.clearRect(0, 0, cv.width, cv.height);
+          c.drawImage(copia, dx, dy);
+        }
+        // o pivô acompanha a peça
+        if (cam.pivo) cam.pivo = { x: cam.pivo.x + dx, y: cam.pivo.y + dy };
+      }
     }
-    // o pivô acompanha a peça
-    if (cam.pivo && !this.flutuante) cam.pivo = { x: cam.pivo.x + dx, y: cam.pivo.y + dy };
-    avisar('documento', 'selecao');
+    avisar('documento', 'selecao', 'rig');
   }
   aoTecla(ev: KeyboardEvent): boolean {
     const passos: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -100,15 +125,15 @@ export class FerramentaMover implements Ferramenta {
     if (!p || !cam) return false;
     const k = ev.shiftKey ? 10 : 1;
     this.flutuante = this.base = null;
-    this.aplicar(cam, p[0] * k, p[1] * k);
+    this.aplicar(this.montarGrupo(cam), p[0] * k, p[1] * k);
     return true;
   }
   desenharCamada(c: Camada, ctx: CanvasRenderingContext2D): boolean {
-    if (!this.ini || c !== this.camada) return false;
+    if (!this.ini || !this.grupo.includes(c)) return false;
     if (this.flutuante && this.base) {
       ctx.drawImage(this.base, 0, 0);
       ctx.drawImage(this.flutuante, this.dx, this.dy);
-    } else ctx.drawImage(c.canvas, this.dx, this.dy);
+    } else ctx.drawImage(pixelsEfetivos(c, poseAtiva()), this.dx, this.dy);
     return true;
   }
 }

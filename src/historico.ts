@@ -15,12 +15,20 @@ interface Entrada {
   caminhosJson: string;
   comentario: string;
   fonte: HTMLCanvasElement | null;
+  alfinetesJson: string;
   camadaId: string | null;
   pixels: Map<string, ImageData>;
 }
 
 function copiarCamada(c: Camada): Camada {
-  return { ...c, pivo: c.pivo ? { ...c.pivo } : null, cortes: [...c.cortes], regiao: c.regiao ? { ...c.regiao } : null };
+  return { ...c, pivo: c.pivo ? { ...c.pivo } : null, cortes: [...c.cortes], regiao: c.regiao ? { ...c.regiao } : null,
+    expressao: c.expressao ? { ...c.expressao, versoes: { ...c.expressao.versoes } } : null };
+}
+
+/** Todos os canvases de uma camada (olho/boca têm uma por versão). Chave usada nos pixels guardados. */
+function canvasesDa(c: Camada): [string, HTMLCanvasElement][] {
+  if (!c.expressao) return [[c.id, c.canvas]];
+  return Object.entries(c.expressao.versoes).map(([v, cv]) => [`${c.id}::${v}`, cv]);
 }
 
 const pilhaDesfazer: Entrada[] = [];
@@ -30,8 +38,9 @@ function capturar(descricao: string, idsPixels: string[]): Entrada {
   const pose = poseAtiva();
   const pixels = new Map<string, ImageData>();
   for (const id of idsPixels) {
-    const c = pose.camadas.find(x => x.id === id);
-    if (c) pixels.set(id, ctx2d(c.canvas).getImageData(0, 0, c.canvas.width, c.canvas.height));
+    const c = pose.camadas.find(x => x.id === id.split('::')[0]);
+    if (!c) continue;
+    for (const [k, cv] of canvasesDa(c)) pixels.set(k, ctx2d(cv).getImageData(0, 0, cv.width, cv.height));
   }
   return {
     descricao,
@@ -41,6 +50,7 @@ function capturar(descricao: string, idsPixels: string[]): Entrada {
     caminhosJson: JSON.stringify(pose.caminhos),
     comentario: pose.comentario,
     fonte: pose.fonte,
+    alfinetesJson: JSON.stringify(pose.alfinetes),
     camadaId: estado.camadaId,
     pixels,
   };
@@ -54,9 +64,13 @@ function restaurar(e: Entrada): void {
   pose.caminhos = JSON.parse(e.caminhosJson);
   pose.comentario = e.comentario;
   pose.fonte = e.fonte;
-  for (const [id, dados] of e.pixels) {
+  pose.alfinetes = JSON.parse(e.alfinetesJson);
+  for (const [chave, dados] of e.pixels) {
+    const [id, versao] = chave.split('::');
     const c = pose.camadas.find(x => x.id === id);
-    if (c && c.canvas.width === dados.width && c.canvas.height === dados.height) ctx2d(c.canvas).putImageData(dados, 0, 0);
+    if (!c) continue;
+    const cv = versao && c.expressao ? c.expressao.versoes[versao] : c.canvas;
+    if (cv && cv.width === dados.width && cv.height === dados.height) ctx2d(cv).putImageData(dados, 0, 0);
   }
   estado.poseId = pose.id;
   estado.camadaId = e.camadaId && pose.camadas.some(c => c.id === e.camadaId) ? e.camadaId : pose.camadas.at(-1)?.id ?? null;
@@ -76,7 +90,7 @@ export function desfazer(): string | null {
   const e = pilhaDesfazer.pop();
   if (!e) return null;
   if (e.poseId !== estado.poseId) estado.poseId = e.poseId;
-  pilhaRefazer.push(capturar(e.descricao, [...e.pixels.keys()]));
+  pilhaRefazer.push(capturar(e.descricao, [...new Set([...e.pixels.keys()].map(k => k.split('::')[0]))]));
   restaurar(e);
   avisarHistorico();
   return e.descricao;
@@ -86,7 +100,7 @@ export function refazer(): string | null {
   const e = pilhaRefazer.pop();
   if (!e) return null;
   if (e.poseId !== estado.poseId) estado.poseId = e.poseId;
-  pilhaDesfazer.push(capturar(e.descricao, [...e.pixels.keys()]));
+  pilhaDesfazer.push(capturar(e.descricao, [...new Set([...e.pixels.keys()].map(k => k.split('::')[0]))]));
   restaurar(e);
   avisarHistorico();
   return e.descricao;

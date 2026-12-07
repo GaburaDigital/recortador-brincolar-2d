@@ -40,6 +40,8 @@ export const ICONES: Record<string, string> = {
     <path d="M15 3.5l2-1.5 5 5-1.5 2z" fill="#444"/><path d="M6.5 17l7-7" stroke="#2f6fb3" stroke-width="1.6"/>`),
   pivo: svg(`<circle cx="12" cy="12" r="6" fill="none" stroke="#c0392b" stroke-width="1.8"/><path d="M12 2v20M2 12h20" stroke="#222" stroke-width="1.2"/>
     <circle cx="12" cy="12" r="1.8" fill="#c0392b"/>`),
+  alfinete: svg(`<path d="M12 22c-1-4-6-7-6-12a6 6 0 0 1 12 0c0 5-5 8-6 12z" fill="#c0392b" stroke="#6e1a12" stroke-width="1"/><circle cx="12" cy="10" r="2.4" fill="#fff"/>`),
+  boca: svg(`<path d="M4 10c4 2 12 2 16 0-1 6-5 9-8 9s-7-3-8-9z" fill="#c0392b" stroke="#5c1a12" stroke-width="1.2"/><path d="M7 15c3-2 7-2 10 0" fill="none" stroke="#f5a3a3" stroke-width="1.5"/>`),
   zoom: svg(`<circle cx="10" cy="10" r="6" fill="#dce8f7" stroke="#222" stroke-width="1.6"/><path d="M14.5 14.5l6 6" stroke="#5a3d1e" stroke-width="3"/>
     <path d="M7 10h6M10 7v6" stroke="#222" stroke-width="1.3"/>`),
   olho: svg(`<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z" fill="#fff" stroke="#222" stroke-width="1.3"/><circle cx="12" cy="12" r="3" fill="#222"/>`),

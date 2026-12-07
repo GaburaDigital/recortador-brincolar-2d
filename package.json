@@ -1,7 +1,7 @@
 {
   "name": "recortador-brincolar-2d",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

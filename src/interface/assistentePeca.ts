@@ -9,6 +9,8 @@ import { el, controleDeslizante } from './dialogos';
 import { criarPeca, baseSugerida, type OpcoesNovaPeca } from '../pecas';
 import { listaDeNomes } from './comandos';
 import { mostrarAviso } from './avisos';
+import type { SlotExpressao } from '../tipos';
+import { marcarComoExpressao, NOME_SLOT } from '../expressoes';
 
 type Passo = 'inativo' | 'contorno' | 'detalhes' | 'pivo' | 'pronto';
 
@@ -17,6 +19,8 @@ let faixa: HTMLElement;
 let caminhoDoAssistente: string | null = null; // caminho criado pelo assistente (apagado se cancelar)
 let usarSelecao = false;
 let ultimaPeca: string | null = null;
+/** quando o assistente foi aberto para olho/boca */
+let especial: SlotExpressao | null = null;
 const lembrar = { margem: 4, remendo: 'nenhum' as OpcoesNovaPeca['remendo'], origem: 'fonte' as OpcoesNovaPeca['origem'] };
 
 export function montarAssistente(area: HTMLElement): void {
@@ -37,8 +41,9 @@ export function montarAssistente(area: HTMLElement): void {
 }
 
 /** Começa uma peça nova do zero (contornar). */
-export function iniciarNovaPeca(): void {
+export function iniciarNovaPeca(slot?: SlotExpressao): void {
   if (!poseAtiva().camadas.length) { mostrarAviso('Importe a pose primeiro.', 'erro'); return; }
+  especial = slot ?? null;
   if (estado.modoRig) { estado.modoRig = false; avisar('rig'); }
   usarSelecao = false;
   caminhoDoAssistente = null;
@@ -55,6 +60,7 @@ export function pecaDaRegiaoAtual(): void {
     if (!c.fechado) { registrar('Fechar caminho'); c.fechado = true; avisar('caminhos'); }
     usarSelecao = false;
     caminhoDoAssistente = null;
+    especial = null;
     irPara('detalhes');
   } else if (!estado.selecao.vazia()) {
     usarSelecao = true;
@@ -100,7 +106,7 @@ function titulo(n: string, texto: string): HTMLElement {
 
 function conteudoContorno(): HTMLElement[] {
   return [
-    titulo('1/2', 'Contorne a peça'),
+    titulo('1/2', especial ? `Contorne o ${NOME_SLOT[especial].replace('esq', 'esquerdo').replace('dir', 'direito')}${especial === 'boca' ? '' : ' (de quem olha)'}` : 'Contorne a peça'),
     el('div', { class: 'assistente-texto' },
       'Clique em volta da parte do desenho. ', el('b', {}, 'Clique e arraste'), ' faz curva. ',
       el('b', {}, 'Clique no primeiro ponto'), ' para fechar. Pode ajustar os pontos depois.'),
@@ -115,7 +121,7 @@ function conteudoDetalhes(): HTMLElement[] {
   listaDeNomes();
   const caminho = usarSelecao ? null : pose.caminhos.find(k => k.id === estado.caminhoId) ?? null;
   const base = baseSugerida(pose);
-  const nomeInicial = caminho && !/^Região \d+$/.test(caminho.nome) ? caminho.nome : '';
+  const nomeInicial = especial ? NOME_SLOT[especial] : caminho && !/^Região \d+$/.test(caminho.nome) ? caminho.nome : '';
   const inpNome = el('input', { type: 'text', list: 'nomes-sugeridos', value: nomeInicial, placeholder: 'ex.: braço dir, capa, antena esq…', class: 'assistente-nome' }) as HTMLInputElement;
 
   const selPai = el('select', {}, el('option', { value: '' }, '(nenhum)'), ...[...pose.camadas].reverse().map(c => el('option', { value: c.id }, c.nome))) as HTMLSelectElement;
@@ -133,22 +139,30 @@ function conteudoDetalhes(): HTMLElement[] {
     el('option', { value: 'nenhum' }, 'Deixar o buraco (padrão)'),
     el('option', { value: 'vazio' }, 'Criar camada de remendo para eu pintar'),
     el('option', { value: 'rascunho' }, 'Remendo automático (rascunho)')) as HTMLSelectElement;
-  selRemendo.value = lembrar.remendo;
+  // olho/boca: o remendo automático tapa o buraco com a pele (para piscar e trocar a boca sem aparecer o original)
+  selRemendo.value = especial ? 'rascunho' : lembrar.remendo;
   let margem = lembrar.margem;
 
   const criar = () => {
     const nome = inpNome.value.trim();
     if (!nome) { inpNome.focus(); mostrarAviso('Dê um nome para a peça.', 'erro'); return; }
-    lembrar.margem = margem; lembrar.remendo = selRemendo.value as OpcoesNovaPeca['remendo']; lembrar.origem = selOrigem.value as OpcoesNovaPeca['origem'];
+    const remendo = selRemendo.value as OpcoesNovaPeca['remendo'];
+    lembrar.margem = margem; lembrar.origem = selOrigem.value as OpcoesNovaPeca['origem'];
+    if (!especial) lembrar.remendo = remendo;
     const nova = criarPeca({
       nome, origem: lembrar.origem, cortarDe: selCorte.value ? [selCorte.value] : [], margem,
-      remendo: selCorte.value ? lembrar.remendo : 'nenhum', paiId: selPai.value || null, caminhoId: caminho?.id ?? null,
+      remendo: selCorte.value ? remendo : 'nenhum', paiId: selPai.value || null, caminhoId: caminho?.id ?? null,
     });
     if (!nova) { mostrarAviso('Não consegui criar a peça: a região está vazia?', 'erro'); return; }
     if (caminho) { caminho.nome = nova.nome; avisar('caminhos'); }
     if (usarSelecao && selCorte.value) mostrarAviso('Atenção: peça feita pela seleção corta de verdade (não dá para religar). Prefira a caneta.', 'info');
     ultimaPeca = nova.id;
     caminhoDoAssistente = null;
+    if (especial) {
+      marcarComoExpressao(nova, especial);
+      (window as unknown as { abrirAba?: (n: string) => void }).abrirAba?.('rosto');
+      especial = null;
+    }
     if (estado.camadaId !== nova.id && lembrar.remendo !== 'vazio') estado.camadaId = nova.id;
     avisar('estrutura');
     irPara('pronto');

@@ -157,6 +157,15 @@ export class Visao {
         const m = mundo.get(c.id)!;
         ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
       }
+      // prévia de piscada/fala: achatar em volta de uma linha ou esconder de cima para baixo (pálpebra)
+      const pv = estado.previa.get(c.id);
+      if (pv) {
+        if (pv.sy !== undefined && pv.cy !== undefined) { ctx.translate(0, pv.cy); ctx.scale(1, Math.max(0.02, pv.sy)); ctx.translate(0, -pv.cy); }
+        if (pv.recorte !== undefined && pv.y0 !== undefined && pv.y1 !== undefined) {
+          const y = pv.y0 + (pv.y1 - pv.y0) * pv.recorte;
+          ctx.beginPath(); ctx.rect(-1e5, y, 2e5, 2e5); ctx.clip();
+        }
+      }
       if (!this.ferramenta?.desenharCamada?.(c, ctx)) ctx.drawImage(pixelsEfetivos(c, pose), 0, 0);
       ctx.restore();
     }
@@ -189,7 +198,40 @@ export class Visao {
     // pivôs
     if (estado.mostrarPivos || estado.modoRig || estado.ferramenta === 'pivo') this.desenharPivos(mundo);
 
+    if (estado.mostrarAlfinetes || estado.ferramenta === 'alfinete') this.desenharAlfinetes();
+
     this.ferramenta?.desenharSobreposicao?.(ctx, this);
+  }
+
+  /** Alfinetes numerados (comentários presos num ponto do desenho). */
+  private desenharAlfinetes(): void {
+    const ctx = this.ctx;
+    const k = estado.escalaUI;
+    const mostrarTexto = estado.ferramenta === 'alfinete';
+    for (const a of poseAtiva().alfinetes) {
+      const t = this.docParaTela(a.x, a.y);
+      ctx.save();
+      ctx.translate(t.x, t.y); ctx.scale(k, k);
+      // gota apontando para o ponto
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-4, -8, -11, -12, -11, -21);
+      ctx.arc(0, -21, 11, Math.PI, 0);
+      ctx.bezierCurveTo(11, -12, 4, -8, 0, 0);
+      ctx.fillStyle = '#c0392b'; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(a.n), 0, -21);
+      if (mostrarTexto && a.texto) {
+        ctx.textAlign = 'left'; ctx.font = '12px sans-serif';
+        const linha = a.texto.length > 60 ? a.texto.slice(0, 57) + '…' : a.texto;
+        const l = ctx.measureText(linha).width + 10;
+        ctx.fillStyle = 'rgba(255,255,240,0.95)'; ctx.fillRect(14, -32, l, 20);
+        ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 1; ctx.strokeRect(14, -32, l, 20);
+        ctx.fillStyle = '#222'; ctx.fillText(linha, 19, -22);
+      }
+      ctx.restore();
+    }
   }
 
   private desenharPivos(mundo: Map<string, DOMMatrix> | null): void {
@@ -197,6 +239,8 @@ export class Visao {
     const pose = poseAtiva();
     for (const c of pose.camadas) {
       if (!c.pivo || !c.visivel) continue;
+      // olhos e boca têm pivô automático: só mostramos quando a camada está ativa (para não poluir o rosto)
+      if (c.expressao && c.id !== estado.camadaId && !estado.modoRig) continue;
       const p = mundo ? pivoMundo(c, mundo)! : c.pivo;
       const t = this.docParaTela(p.x, p.y);
       const ativa = c.id === estado.camadaId;

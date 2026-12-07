@@ -19,6 +19,6 @@ permite desenhar e corrigir livremente (ferramentas no estilo GIMP) e exporta um
 ## Fases
 1. ✅ Importação, remoção de fundo comparativa, caneta Bézier, camadas, ferramentas de desenho, salvar/abrir, autosalvamento.
 2. ✅ Peças: região → camada com sobreposição, buraco (rascunho ou manual), duplicar para trás, espelhar pose, importar desenho, pai/filho, pivôs, prévia do rig.
-3. ⏳ Olhos (esq/dir, 5 versões) e boca (5 versões) nas poses de frente e lado; teste de piscada e de fala.
-4. ⏳ Alfinetes de comentário, lista de animações com rabiscos, exportação com atlas (perfis Web/Desktop).
+3. ✅ Olhos (esq/dir, 5 versões) e boca (5 versões) nas poses de frente e lado; teste de piscada e de fala (simulada, áudio, curva do Estúdio de Dublagem).
+4. ✅ Alfinetes de comentário, animações com descrição e rabiscos, exportação para animação (atlas WebP/PNG + personagem.json + descricao.md). Duplicar membro inteiro.
 5. ⏳ Skill de animação: página de prévia em Three.js, sliders, aprovação e JSON de animação.

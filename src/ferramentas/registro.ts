@@ -6,6 +6,7 @@ import { FerramentaPintura } from './pintura';
 import { FerramentaSelecaoForma, FerramentaLaco, FerramentaVarinha, FerramentaBalde, FerramentaContaGotas, FerramentaZoom } from './simples';
 import { FerramentaMover, FerramentaTransformar, FerramentaPivo } from './transformacao';
 import { FerramentaBezier } from './bezier';
+import { FerramentaAlfinete } from './alfinete';
 
 export interface InfoFerramenta { nome: NomeFerramenta; titulo: string; atalho: string; icone: string }
 
@@ -25,6 +26,7 @@ export const LISTA_FERRAMENTAS: InfoFerramenta[] = [
   { nome: 'balde', titulo: 'Balde de tinta', atalho: 'Shift+B', icone: 'balde' },
   { nome: 'contagotas', titulo: 'Conta-gotas', atalho: 'O', icone: 'contagotas' },
   { nome: 'pivo', titulo: 'Pivô (centro de rotação)', atalho: 'A', icone: 'pivo' },
+  { nome: 'alfinete', titulo: 'Alfinete (comentário num ponto)', atalho: 'K', icone: 'alfinete' },
   { nome: 'zoom', titulo: 'Lupa', atalho: 'Z', icone: 'zoom' },
 ];
 
@@ -55,6 +57,7 @@ export function criarFerramentas(v: () => Visao): Ferramentas {
     balde: new FerramentaBalde(),
     contagotas: new FerramentaContaGotas(),
     pivo: new FerramentaPivo(v),
+    alfinete: new FerramentaAlfinete(v),
     zoom: new FerramentaZoom(v),
   };
   return { mapa, bezier, transformar, mover };

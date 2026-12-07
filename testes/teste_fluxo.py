@@ -175,16 +175,18 @@ with servidor() as url, sync_playwright() as p:
     print('camadas antes/depois de 2x desfazer:', n_antes, n_depois)
     assert n_depois == n_antes - 1
 
-    # ---------- duplicar para trás (pose de lado) ----------
-    page.click('.aba >> text=Lado')
-    page.wait_for_timeout(300)
-    page.evaluate("() => { const r = window.__rb; r.estado.camadaId = r.estado.projeto.poses[1].camadas.at(-1).id; }")
-    page.click('button:has-text("Para trás…")')
-    page.wait_for_selector('.dialogo')
+    # ---------- duplicar membro para trás ----------
+    page.evaluate("() => { const r = window.__rb; r.estado.camadaId = r.estado.projeto.poses[0].camadas.find(c => c.nome === 'braço dir').id; }")
+    page.click('button:has-text("Membro trás…")')
+    page.wait_for_selector('.arvore-membro')
     page.click('.dialogo button.principal')
     page.wait_for_timeout(600)
-    page.keyboard.press('Enter')
-    foto(page, '07_lado_duplicado')
+    copia = page.evaluate("() => window.__rb.estado.projeto.poses[0].camadas.map(c => c.nome)")
+    print('camadas após duplicar membro:', copia)
+    assert 'braço dir trás' in copia
+    foto(page, '07_membro_duplicado')
+    page.click('.aba >> text=Lado')
+    page.wait_for_timeout(300)
 
     # ---------- espelhar pose ----------
     page.click('.abas-direita button:has-text("Espelhar")')

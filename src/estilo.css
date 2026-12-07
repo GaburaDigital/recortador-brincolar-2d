@@ -191,3 +191,27 @@ button.grande { padding: 6px 18px; font-size: 1.1em; }
 .assistente-grade select, .assistente-grade input { width: 100%; }
 .assistente-nome { font-size: 1.1em; padding: 4px 6px !important; border: 2px solid var(--laranja) !important; }
 .assistente-margem { grid-column: 1 / -1; }
+
+/* ---------- rosto (olhos e boca) ---------- */
+.painel-rosto .rot-grupo { font-weight: bold; margin: 6px 0 2px; display: block; }
+.versoes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 4px 0; }
+.versao { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; font-size: .85em; background: #fff; }
+.versao canvas { width: 100%; aspect-ratio: 1; background: repeating-conic-gradient(#ddd 0 25%, #f6f6f6 0 50%) 0 0/8px 8px; border: 1px solid #bbb; }
+.versao.ativa { outline: 3px solid var(--laranja); background: #fff3e0; }
+
+/* ---------- duplicar membro ---------- */
+.duplicar-membro { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.arvore-membro { max-height: 320px; overflow: auto; background: #fff; border: 1px solid var(--borda); padding: 4px 6px; margin-top: 4px; }
+
+/* ---------- animações ---------- */
+.janela-animacoes { display: grid; grid-template-columns: 200px 1fr; gap: 14px; min-height: 60vh; }
+.coluna-lista { display: flex; flex-direction: column; gap: 6px; }
+.lista-animacoes { max-height: 60vh; overflow: auto; }
+.editor-animacao { overflow: auto; max-height: 70vh; padding-right: 6px; }
+.linha-campos { display: flex; gap: 12px; }
+.rabiscos { display: flex; flex-direction: column; gap: 10px; }
+.cartao-rabisco { display: grid; grid-template-columns: 320px 1fr; gap: 10px; border: 1px solid var(--borda); background: #fff; padding: 8px; border-radius: 4px; }
+.rabisco-pilha { position: relative; width: 320px; height: 320px; border: 1px solid #999; }
+.rabisco-pilha canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rabisco-tela { touch-action: none; cursor: crosshair; }
+.cor-rabisco { width: 26px; height: 22px; padding: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #888; }

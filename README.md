@@ -33,6 +33,16 @@ Funciona offline depois da primeira visita (pode instalar como app pelo ícone d
 
 Atalhos: **F1** dentro da ferramenta.
 
+- **Duplicar membro (Membro trás…)**: marque a peça e os filhos vêm junto (braço → antebraço → mão); as cópias mantêm a hierarquia,
+  ficam atrás do corpo e a ferramenta Mover leva o membro inteiro.
+- **Rosto (aba Rosto)**: olho esquerdo, olho direito e boca, cada um com 5 versões (olhos: normal, feliz, confuso, derrotado, afetado;
+  boca: normal, fechada, falando 1, falando 2, grito). Desenhe em cada versão ou importe um PNG. Teste de piscada (achatar ou pálpebra,
+  automática) e teste de fala (simulada, arquivo de áudio ou `.curva.json` do Estúdio de Dublagem), com sensibilidade, troca e achatamento.
+- **Alfinetes (K)** numerados com comentário num ponto do desenho.
+- **🎬 Animações**: lista por personagem (idle, comemorar, errar, andar + as suas), duração, poses, descrição detalhada e rabiscos por cima da pose.
+- **🎬 Exportar para animação (Shift+Ctrl+E)**: ZIP com atlas por pose (WebP para web, PNG para desktop), `personagem.json`,
+  `descricao.md`, prévias, rabiscos e o `.brincolar`. É este arquivo que vai para gerar a página de prévia das animações.
+
 Tamanho de letras, ícones e pontos da caneta: **Ver → Tamanho da interface** (100% a 150%).
 
 ## Rodar no computador

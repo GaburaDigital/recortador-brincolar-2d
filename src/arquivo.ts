@@ -2,9 +2,9 @@
 // e salvamento automático no navegador (IndexedDB) a cada 2 minutos.
 
 import JSZip from 'jszip';
-import { estado, novaPose } from './estado';
+import { estado, novaPose, FALA_PADRAO, PISCADA_PADRAO } from './estado';
 import { VERSAO_FORMATO } from './tipos';
-import type { Camada, Pose, Projeto } from './tipos';
+import type { Camada, Pose, Projeto, SlotExpressao, Alfinete, ConfigFala, ConfigPiscada } from './tipos';
 import { pixelsEfetivos } from './efetivo';
 import { blobParaCanvas, canvasParaBlob, criarCanvas, ctx2d, limitesAlfa, paraIdAscii } from './util';
 
@@ -15,6 +15,8 @@ interface CamadaJson {
   cortes?: string[];
   /** v2: região de onde a peça nasceu */
   regiao?: { caminho_id: string; margem: number } | null;
+  /** v3: olho/boca com as versões (arquivo de cada uma) */
+  expressao?: { slot: SlotExpressao; ativa: string; versoes: Record<string, string> } | null;
 }
 
 interface PoseJson {
@@ -22,11 +24,18 @@ interface PoseJson {
   camadas: CamadaJson[]; caminhos: Pose['caminhos'];
   /** v2: imagem original da pose (sem fundo) */
   fonte?: string | null;
+  /** v3 */
+  alfinetes?: Alfinete[];
 }
 
 interface ProjetoJson {
   versao_formato: number; ferramenta: string; id: string; nome: string; comentario: string;
   criado_em: string; salvo_em: string; poses: PoseJson[];
+  /** v3 */
+  animacoes?: { id: string; nome: string; duracao: number; comentario: string; poses: string[];
+    rabiscos: { id: string; pose_id: string; arquivo: string; legenda: string }[] }[];
+  config_fala?: ConfigFala;
+  config_piscada?: ConfigPiscada;
 }
 
 /** Nomes de arquivo únicos e sem acento para cada camada da pose. */
@@ -54,11 +63,23 @@ async function montarZip(p: Projeto, comPecas: boolean): Promise<JSZip> {
     criado_em: p.criadoEm,
     salvo_em: new Date().toISOString(),
     poses: [],
+    animacoes: [],
+    config_fala: p.configFala,
+    config_piscada: p.configPiscada,
   };
+  for (const a of p.animacoes) {
+    const rab = [];
+    for (const r of a.rabiscos) {
+      const arquivo = `rabiscos/${paraIdAscii(a.nome)}_${r.id}.png`;
+      zip.file(arquivo, await canvasParaBlob(r.canvas));
+      rab.push({ id: r.id, pose_id: r.poseId, arquivo, legenda: r.legenda });
+    }
+    json.animacoes!.push({ id: a.id, nome: a.nome, duracao: a.duracao, comentario: a.comentario, poses: a.poses, rabiscos: rab });
+  }
   const pecasInfo: Record<string, unknown[]> = {};
   for (const pose of p.poses) {
     const nomes = nomesDeArquivo(pose);
-    const pj: PoseJson = { id: pose.id, nome: pose.nome, largura: pose.largura, altura: pose.altura, comentario: pose.comentario, camadas: [], caminhos: pose.caminhos };
+    const pj: PoseJson = { id: pose.id, nome: pose.nome, largura: pose.largura, altura: pose.altura, comentario: pose.comentario, camadas: [], caminhos: pose.caminhos, alfinetes: pose.alfinetes };
     pecasInfo[pose.id] = [];
     if (pose.fonte) {
       pj.fonte = `fontes/${pose.id}.png`;
@@ -73,7 +94,16 @@ async function montarZip(p: Projeto, comPecas: boolean): Promise<JSZip> {
         id: c.id, nome: c.nome, id_arquivo: idArq, arquivo, visivel: c.visivel, opacidade: c.opacidade, travar_alfa: c.travarAlfa,
         tipo: c.tipo, pai_id: c.paiId, pivo: c.pivo, comentario: c.comentario,
         cortes: c.cortes, regiao: c.regiao ? { caminho_id: c.regiao.caminhoId, margem: c.regiao.margem } : null,
+        expressao: null,
       });
+      if (c.expressao) {
+        const versoes: Record<string, string> = {};
+        for (const [v, cv] of Object.entries(c.expressao.versoes)) {
+          versoes[v] = `expressoes/${pose.id}/${idArq}/${v}.png`;
+          zip.file(versoes[v], await canvasParaBlob(cv));
+        }
+        pj.camadas[pj.camadas.length - 1].expressao = { slot: c.expressao.slot, ativa: c.expressao.ativa, versoes };
+      }
       if (comPecas && c.visivel) {
         // peça recortada só no tamanho do desenho, com a posição guardada
         // a peça exportada já sai com os cortes aplicados
@@ -129,11 +159,23 @@ export async function abrirBrincolar(dados: Blob | ArrayBuffer): Promise<Projeto
   if (j.versao_formato > VERSAO_FORMATO) throw new Error('Este arquivo é de uma versão mais nova da ferramenta.');
   const projeto: Projeto = {
     versao_formato: VERSAO_FORMATO, id: j.id, nome: j.nome, comentario: j.comentario ?? '', poses: [], criadoEm: j.criado_em ?? new Date().toISOString(),
+    animacoes: [],
+    configFala: { ...FALA_PADRAO, ...(j.config_fala ?? {}) },
+    configPiscada: { ...PISCADA_PADRAO, ...(j.config_piscada ?? {}) },
   };
+  for (const a of j.animacoes ?? []) {
+    const rabiscos = [];
+    for (const r of a.rabiscos ?? []) {
+      const f = zip.file(r.arquivo);
+      rabiscos.push({ id: r.id, poseId: r.pose_id, legenda: r.legenda ?? '', canvas: f ? await blobParaCanvas(await f.async('blob')) : criarCanvas(512, 512) });
+    }
+    projeto.animacoes.push({ id: a.id, nome: a.nome, duracao: a.duracao ?? 1, comentario: a.comentario ?? '', poses: a.poses ?? [], rabiscos });
+  }
   for (const pj of j.poses) {
     const pose = novaPose(pj.id, pj.nome, pj.largura, pj.altura);
     pose.comentario = pj.comentario ?? '';
     pose.caminhos = pj.caminhos ?? [];
+    pose.alfinetes = pj.alfinetes ?? [];
     if (pj.fonte && zip.file(pj.fonte)) pose.fonte = await blobParaCanvas(await zip.file(pj.fonte)!.async('blob'));
     for (const cj of pj.camadas) {
       const arq = zip.file(cj.arquivo);
@@ -147,7 +189,21 @@ export async function abrirBrincolar(dados: Blob | ArrayBuffer): Promise<Projeto
         id: cj.id, nome: cj.nome, canvas, visivel: cj.visivel, opacidade: cj.opacidade, travarAlfa: cj.travar_alfa,
         tipo: cj.tipo, paiId: cj.pai_id, pivo: cj.pivo, comentario: cj.comentario ?? '', rotacaoTeste: 0,
         cortes: cj.cortes ?? [], regiao: cj.regiao ? { caminhoId: cj.regiao.caminho_id, margem: cj.regiao.margem } : null,
+        expressao: null,
       });
+      if (cj.expressao) {
+        const versoes: Record<string, HTMLCanvasElement> = {};
+        for (const [v, arqV] of Object.entries(cj.expressao.versoes)) {
+          const f = zip.file(arqV);
+          const cv = criarCanvas(pj.largura, pj.altura);
+          if (f) ctx2d(cv).drawImage(await blobParaCanvas(await f.async('blob')), 0, 0);
+          versoes[v] = cv;
+        }
+        const cam = pose.camadas[pose.camadas.length - 1];
+        const ativa = versoes[cj.expressao.ativa] ? cj.expressao.ativa : 'normal';
+        cam.expressao = { slot: cj.expressao.slot, ativa, versoes };
+        if (versoes[ativa]) cam.canvas = versoes[ativa];
+      }
     }
     // arquivos da versão 1 não tinham o original guardado: usamos a camada "base" mais ao fundo
     if (!pose.fonte) {

@@ -9,6 +9,7 @@ import { trocarCores, coresPadrao } from './paineis';
 import { LISTA_FERRAMENTAS } from '../ferramentas/registro';
 import { mostrarAviso } from './avisos';
 import { iniciarNovaPeca, pecaDaRegiaoAtual } from './assistentePeca';
+import { abrirAnimacoes } from './animacoes';
 
 /** Muda o tamanho de letras, ícones e pontos da caneta (guardado no navegador). */
 export function aplicarEscala(k: number): void {
@@ -32,6 +33,7 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Abrir .brincolar…', atalho: 'Ctrl+O', acao: () => void cmd.abrirProjeto() },
       { rotulo: 'Salvar .brincolar', atalho: 'Ctrl+S', acao: () => void cmd.salvarProjeto() },
       { rotulo: 'Exportar ZIP (arquivos separados)', atalho: 'Ctrl+E', acao: () => void cmd.exportarZip() },
+      { rotulo: '🎬 Exportar para animação…', atalho: 'Shift+Ctrl+E', acao: () => void cmd.dialogoExportarAnimacao() },
       { sep: true },
       { rotulo: 'Recuperar salvamento automático…', acao: () => void cmd.recuperarAutoSalvo() },
     ]],
@@ -60,7 +62,7 @@ function menus(): [string, ItemMenu[]][] {
     ['Camada', [
       { rotulo: 'Nova camada', atalho: 'Shift+Ctrl+N', acao: () => cmd.novaCamada() },
       { rotulo: 'Duplicar', atalho: 'Shift+Ctrl+D', acao: () => cmd.duplicar() },
-      { rotulo: 'Duplicar para trás… (perna/braço escondido)', acao: () => void cmd.dialogoDuplicarParaTras() },
+      { rotulo: 'Duplicar membro para trás… (perna/braço escondido)', acao: () => void cmd.dialogoDuplicarParaTras() },
       { rotulo: 'Apagar camada', acao: () => void cmd.apagarCamada() },
       { sep: true },
       { rotulo: '✂ Nova peça (assistente)', atalho: 'Ctrl+R', acao: () => iniciarNovaPeca() },
@@ -88,6 +90,13 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Renomear pose…', acao: () => void cmd.renomearPose() },
       { rotulo: 'Apagar pose extra…', acao: () => void cmd.apagarPose() },
     ]],
+    ['Personagem', [
+      { rotulo: '🎬 Animações (descrição e rabiscos)…', acao: () => void abrirAnimacoes() },
+      { rotulo: '📍 Pôr alfinete', atalho: 'K', acao: () => escolherFerramenta('alfinete') },
+      { rotulo: 'Rosto: olhos e boca', acao: () => (window as unknown as { abrirAba?: (n: string) => void }).abrirAba?.('rosto') },
+      { sep: true },
+      { rotulo: '🎬 Exportar para animação…', acao: () => void cmd.dialogoExportarAnimacao() },
+    ]],
     ['Ver', [
       { rotulo: 'Aproximar', atalho: '+', acao: () => ctx.visao.definirZoom(ctx.visao.zoom * 1.25) },
       { rotulo: 'Afastar', atalho: '-', acao: () => ctx.visao.definirZoom(ctx.visao.zoom / 1.25) },
@@ -97,6 +106,7 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Mostrar pivôs', marcado: () => estado.mostrarPivos, acao: () => { estado.mostrarPivos = !estado.mostrarPivos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Mostrar regiões (caminhos)', marcado: () => estado.mostrarCaminhos, acao: () => { estado.mostrarCaminhos = !estado.mostrarCaminhos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Prévia do rig', marcado: () => estado.modoRig, acao: () => cmd.alternarRig() },
+      { rotulo: 'Mostrar alfinetes', marcado: () => estado.mostrarAlfinetes, acao: () => { estado.mostrarAlfinetes = !estado.mostrarAlfinetes; ctx.visao.pedirDesenho(); } },
       { sep: true },
       ...[1, 1.15, 1.3, 1.5].map(k => ({ rotulo: `Tamanho da interface: ${Math.round(k * 100)}%`, marcado: () => Math.abs(estado.escalaUI - k) < 0.01, acao: () => aplicarEscala(k) })),
     ]],
@@ -181,6 +191,7 @@ export function ligarAtalhos(): void {
       if (k === 'y' || (k === 'z' && e.shiftKey)) return executar(refazerComAviso);
       if (k === 's') return executar(() => void cmd.salvarProjeto());
       if (k === 'o') return executar(() => void cmd.abrirProjeto());
+      if (k === 'e' && e.shiftKey) return executar(() => void cmd.dialogoExportarAnimacao());
       if (k === 'e') return executar(() => void cmd.exportarZip());
       if (k === 'i' && e.shiftKey) return executar(() => void cmd.importarPoses());
       if (k === 'i') return executar(() => { estado.selecao.inverter(); avisar('selecao'); });

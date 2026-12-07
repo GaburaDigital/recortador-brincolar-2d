@@ -8,12 +8,15 @@ import { ICONES } from './icones';
 import { LISTA_FERRAMENTAS } from '../ferramentas/registro';
 import { ctx, escolherFerramenta } from '../contexto';
 import * as cmd from './comandos';
+import { abrirAnimacoes } from './animacoes';
 import { zerarRig } from '../rig';
 import type { Camada, TipoCamada } from '../tipos';
 import { limitesAlfa } from '../util';
 import { iniciarNovaPeca, pecaDaRegiaoAtual } from './assistentePeca';
 import { definirCorte, atualizarPecaDoOriginal } from '../pecas';
 import { camadasCortadasPor } from '../efetivo';
+import { painelRosto } from './painelRosto';
+import { editarAlfinete } from '../ferramentas/alfinete';
 
 // ---------- caixa de ferramentas ----------
 export function montarCaixaFerramentas(alvo: HTMLElement): void {
@@ -83,6 +86,7 @@ export function montarAbasPoses(alvo: HTMLElement): void {
       el('span', { class: 'chip-camada', title: 'Camada onde as ferramentas de desenho agem' }, 'Camada: ', el('b', {}, ativa ? ativa.nome : '—')),
       el('button', { title: 'Importar imagem para esta pose', onclick: () => void cmd.importarPoses(estado.poseId) }, 'Importar…'),
       el('button', { title: 'Cria uma pose nova espelhada a partir desta', onclick: () => cmd.espelharPoseAtiva() }, 'Espelhar'),
+      el('button', { title: 'Descrever as animações e rabiscar referências', onclick: () => void abrirAnimacoes() }, '🎬 Animações'),
       el('button', { class: estado.modoRig ? 'ligado' : '', title: 'Testar a montagem girando as peças', onclick: () => cmd.alternarRig() }, estado.modoRig ? '● Prévia do rig' : 'Prévia do rig'),
     ));
   };
@@ -99,7 +103,7 @@ export function montarCamadas(alvo: HTMLElement): void {
     el('button', { title: 'Nova camada (Shift+Ctrl+N)', onclick: () => cmd.novaCamada() }, '+ Nova'),
     el('button', { title: 'Importar desenho pronto (PNG transparente)', onclick: () => void cmd.importarDesenhoPronto() }, 'Importar'),
     el('button', { title: 'Duplicar camada (Shift+Ctrl+D)', onclick: () => cmd.duplicar() }, 'Duplicar'),
-    el('button', { title: 'Duplicar para trás (perna/braço escondido)', onclick: () => void cmd.dialogoDuplicarParaTras() }, 'Para trás…'),
+    el('button', { title: 'Duplicar um membro inteiro (braço, antebraço, mão…) para o lado de trás', onclick: () => void cmd.dialogoDuplicarParaTras() }, 'Membro trás…'),
     el('button', { title: 'Subir', onclick: () => cmd.moverCamada('subir') }, '▲'),
     el('button', { title: 'Descer', onclick: () => cmd.moverCamada('descer') }, '▼'),
     el('button', { title: 'Espelhar na horizontal', onclick: () => cmd.espelhar(true) }, '⇋'),
@@ -212,11 +216,11 @@ function desenharMiniatura(m: HTMLCanvasElement, c: Camada): void {
 }
 
 // ---------- abas de baixo ----------
-type NomeAba = 'peca' | 'notas' | 'regioes' | 'rig' | 'historico';
+type NomeAba = 'peca' | 'rosto' | 'notas' | 'regioes' | 'rig' | 'historico';
 
 export function montarAbasBaixo(cabecalho: HTMLElement, corpo: HTMLElement): void {
   let aba: NomeAba = 'peca';
-  const titulos: [NomeAba, string][] = [['peca', 'Peça'], ['notas', 'Notas'], ['regioes', 'Regiões'], ['rig', 'Rig'], ['historico', 'Histórico']];
+  const titulos: [NomeAba, string][] = [['peca', 'Peça'], ['rosto', 'Rosto'], ['notas', 'Notas'], ['regioes', 'Regiões'], ['rig', 'Rig'], ['historico', 'Histórico']];
   const desenharCab = () => {
     cabecalho.innerHTML = '';
     for (const [n, t] of titulos) cabecalho.append(el('div', { class: 'doca-aba' + (n === aba ? ' ativa' : ''), onclick: () => { aba = n; desenharCab(); desenhar(); } }, t));
@@ -227,6 +231,7 @@ export function montarAbasBaixo(cabecalho: HTMLElement, corpo: HTMLElement): voi
     if (foco && corpo.contains(foco) && (foco.tagName === 'TEXTAREA' || (foco.tagName === 'INPUT' && (foco as HTMLInputElement).type === 'text'))) return;
     corpo.innerHTML = '';
     if (aba === 'peca') corpo.append(painelPeca());
+    if (aba === 'rosto') corpo.append(painelRosto());
     if (aba === 'notas') corpo.append(painelNotas());
     if (aba === 'regioes') corpo.append(painelRegioes());
     if (aba === 'rig') corpo.append(painelRig());
@@ -234,6 +239,8 @@ export function montarAbasBaixo(cabecalho: HTMLElement, corpo: HTMLElement): voi
   };
   ouvir('estrutura', desenhar); ouvir('pose', desenhar); ouvir('projeto', desenhar); ouvir('caminhos', () => { if (aba === 'regioes') desenhar(); });
   ouvir('rig', () => { if (aba === 'rig' || aba === 'peca') desenhar(); });
+  let atraso = 0;
+  ouvir('documento', () => { if (aba !== 'rosto') return; clearTimeout(atraso); atraso = window.setTimeout(desenhar, 400); });
   aoMudarHistorico(() => { if (aba === 'historico') desenhar(); });
   desenharCab();
   desenhar();
@@ -345,7 +352,17 @@ function painelNotas(): HTMLElement {
     el('label', { class: 'campo' }, 'Nome do personagem', nome),
     el('label', { class: 'campo' }, 'Comentário do personagem', comPers),
     el('label', { class: 'campo' }, `Comentário da pose (${p.nome})`, comPose),
-    el('div', { class: 'dica' }, 'Na próxima fase entram: alfinetes numerados na tela, olhos/bocas e a lista de animações com rabiscos.'),
+    el('div', { class: 'rot-grupo', style: 'margin-top:8px' }, `📍 Alfinetes desta pose (${p.alfinetes.length})`),
+    p.alfinetes.length
+      ? el('ul', { class: 'lista-simples' }, ...p.alfinetes.map(a => {
+          const li = el('li', { title: 'Clique para editar' }, el('span', {}, `${a.n}. ${a.texto || '(sem texto)'}`));
+          li.addEventListener('click', () => void editarAlfinete(a));
+          return li;
+        }))
+      : el('div', { class: 'dica' }, 'Use a ferramenta Alfinete (K) para prender um comentário num ponto do desenho.'),
+    el('div', { class: 'linha-botoes' },
+      el('button', { onclick: () => escolherFerramenta('alfinete') }, '📍 Pôr alfinete'),
+      el('button', { onclick: () => void abrirAnimacoes() }, '🎬 Animações do personagem…')),
   );
 }
 

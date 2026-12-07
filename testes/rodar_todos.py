@@ -6,7 +6,8 @@ pasta, prefixo = sys.argv[1], sys.argv[2]
 saida = sys.argv[3] if len(sys.argv) > 3 else os.path.join(aqui, 'saida')
 ok = True
 for cmd in ([sys.executable, os.path.join(aqui, 'teste_ferramentas.py'), saida],
-            [sys.executable, os.path.join(aqui, 'teste_fluxo.py'), pasta, prefixo, saida]):
+            [sys.executable, os.path.join(aqui, 'teste_fluxo.py'), pasta, prefixo, saida],
+            [sys.executable, os.path.join(aqui, 'teste_rosto.py'), pasta, prefixo, saida]):
     print('>>', os.path.basename(cmd[1]))
     ok = subprocess.run(cmd).returncode == 0 and ok
 print('TUDO CERTO' if ok else 'FALHOU')

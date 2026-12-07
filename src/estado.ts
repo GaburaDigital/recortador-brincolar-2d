@@ -1,7 +1,7 @@
 // Estado global da ferramenta (como um "autoload" da Godot): projeto aberto, pose e camada ativas,
 // ferramenta escolhida, cores e um sistema simples de avisos (eventos) para a interface se atualizar.
 
-import type { Camada, NomeFerramenta, Pose, Projeto, TipoCamada } from './tipos';
+import type { Camada, NomeFerramenta, Pose, Projeto, TipoCamada, ConfigFala, ConfigPiscada } from './tipos';
 import { VERSAO_FORMATO } from './tipos';
 import { Selecao } from './selecao';
 import { criarCanvas, novoId } from './util';
@@ -11,7 +11,7 @@ export const TAMANHO_PADRAO = 1024;
 export type Evento = 'documento' | 'estrutura' | 'ferramenta' | 'cores' | 'pose' | 'selecao' | 'caminhos' | 'rig' | 'projeto';
 
 export function novaPose(id: string, nome: string, l = TAMANHO_PADRAO, a = TAMANHO_PADRAO): Pose {
-  return { id, nome, largura: l, altura: a, camadas: [], caminhos: [], comentario: '', fonte: null };
+  return { id, nome, largura: l, altura: a, camadas: [], caminhos: [], comentario: '', fonte: null, alfinetes: [] };
 }
 
 export function novoProjeto(nome = 'Personagem'): Projeto {
@@ -22,8 +22,14 @@ export function novoProjeto(nome = 'Personagem'): Projeto {
     comentario: '',
     poses: [novaPose('frente', 'Frente'), novaPose('lado', 'Lado'), novaPose('costa', 'Costas')],
     criadoEm: new Date().toISOString(),
+    animacoes: [],
+    configFala: { ...FALA_PADRAO },
+    configPiscada: { ...PISCADA_PADRAO },
   };
 }
+
+export const FALA_PADRAO: ConfigFala = { sensibilidade: 1.6, trocaMs: 110, achatamento: 0.25, silencio: 0.08, usarGrito: true, limiarGrito: 0.85 };
+export const PISCADA_PADRAO: ConfigPiscada = { modo: 'achatar', duracaoMs: 220, intervaloMin: 2, intervaloMax: 5 };
 
 export interface OpcoesPincel {
   tamanho: number;
@@ -50,6 +56,10 @@ export const estado = {
   modoRig: false,
   mostrarPivos: true,
   mostrarCaminhos: true,
+  mostrarAlfinetes: true,
+  sincronizarOlhos: true,
+  /** prévia de piscada/fala: transformação temporária por camada (não é salva) */
+  previa: new Map<string, { sy?: number; cy?: number; recorte?: number; y0?: number; y1?: number }>(),
   sujo: false,
   pincel: {
     tamanho: 12, dureza: 0.8, opacidade: 1, espacamento: 0.1, suavizacao: 0.3,
@@ -111,6 +121,7 @@ export function criarCamada(nome: string, tipo: TipoCamada, pose = poseAtiva(), 
     rotacaoTeste: 0,
     cortes: [],
     regiao: null,
+    expressao: null,
   };
 }
 

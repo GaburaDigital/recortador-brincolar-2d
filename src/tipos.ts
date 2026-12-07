@@ -1,7 +1,7 @@
 // Tipos do projeto: personagem, poses, camadas e caminhos Bézier.
 // Tudo que vai para o arquivo .brincolar parte daqui.
 
-export const VERSAO_FORMATO = 2;
+export const VERSAO_FORMATO = 3;
 
 export interface Ponto { x: number; y: number }
 
@@ -52,6 +52,53 @@ export interface Camada {
   cortes: string[];
   /** Se a camada é uma peça: de qual região (caminho) ela nasceu e com qual sobreposição. */
   regiao: { caminhoId: string; margem: number } | null;
+  /** Se a camada é olho ou boca: as versões (desenhos) e qual está ativa. `canvas` aponta para a versão ativa. */
+  expressao: ExpressaoCamada | null;
+}
+
+export type SlotExpressao = 'olho_esq' | 'olho_dir' | 'boca';
+export const VERSOES_OLHO = ['normal', 'feliz', 'confuso', 'derrotado', 'afetado'] as const;
+export const VERSOES_BOCA = ['normal', 'fechada', 'falando1', 'falando2', 'grito'] as const;
+export const NOMES_VERSAO: Record<string, string> = {
+  normal: 'Normal', feliz: 'Feliz', confuso: 'Confuso', derrotado: 'Derrotado', afetado: 'Afetado',
+  fechada: 'Fechada', falando1: 'Falando 1', falando2: 'Falando 2', grito: 'Grito',
+};
+
+export interface ExpressaoCamada {
+  slot: SlotExpressao;
+  versoes: Record<string, HTMLCanvasElement>;
+  ativa: string;
+}
+
+/** Alfinete numerado na tela, para comentar um ponto exato. */
+export interface Alfinete { id: string; n: number; x: number; y: number; texto: string }
+
+/** Rabisco de referência de uma animação (traços por cima da pose). */
+export interface Rabisco { id: string; poseId: string; canvas: HTMLCanvasElement; legenda: string }
+
+export interface Animacao {
+  id: string;
+  nome: string;
+  duracao: number;     // segundos (estimativa)
+  comentario: string;
+  poses: string[];     // em quais poses a animação deve existir
+  rabiscos: Rabisco[];
+}
+
+export interface ConfigFala {
+  sensibilidade: number; // multiplica o volume
+  trocaMs: number;       // tempo entre falando1 e falando2
+  achatamento: number;   // 0..0.6 quanto a boca achata no volume baixo
+  silencio: number;      // abaixo disso: boca fechada
+  usarGrito: boolean;
+  limiarGrito: number;
+}
+
+export interface ConfigPiscada {
+  modo: 'achatar' | 'recortar';
+  duracaoMs: number;
+  intervaloMin: number; // segundos
+  intervaloMax: number;
 }
 
 export interface Pose {
@@ -65,6 +112,7 @@ export interface Pose {
   comentario: string;
   /** Imagem original da pose (já sem fundo), guardada para sempre. Peças e o pincel Restaurar pegam pixels daqui. */
   fonte: HTMLCanvasElement | null;
+  alfinetes: Alfinete[];
 }
 
 export interface Projeto {
@@ -74,8 +122,11 @@ export interface Projeto {
   comentario: string;
   poses: Pose[];
   criadoEm: string;
+  animacoes: Animacao[];
+  configFala: ConfigFala;
+  configPiscada: ConfigPiscada;
 }
 
 export type NomeFerramenta =
   | 'mover' | 'transformar' | 'retangulo' | 'elipse' | 'laco' | 'varinha' | 'porcor'
-  | 'bezier' | 'pincel' | 'lapis' | 'borracha' | 'restaurar' | 'balde' | 'contagotas' | 'pivo' | 'zoom';
+  | 'bezier' | 'pincel' | 'lapis' | 'borracha' | 'restaurar' | 'balde' | 'contagotas' | 'pivo' | 'alfinete' | 'zoom';
