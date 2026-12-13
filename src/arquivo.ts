@@ -205,6 +205,10 @@ export async function abrirBrincolar(dados: Blob | ArrayBuffer): Promise<Projeto
         if (versoes[ativa]) cam.canvas = versoes[ativa];
       }
     }
+    // pai inválido (ela mesma ou camada que não existe), deixado por versões antigas ao mesclar: vira peça raiz
+    for (const c of pose.camadas) {
+      if (c.paiId && (c.paiId === c.id || !pose.camadas.some(x => x.id === c.paiId))) c.paiId = null;
+    }
     // arquivos da versão 1 não tinham o original guardado: usamos a camada "base" mais ao fundo
     if (!pose.fonte) {
       const base = pose.camadas.find(c => c.tipo === 'base' && c.visivel) ?? pose.camadas.find(c => c.tipo === 'base');

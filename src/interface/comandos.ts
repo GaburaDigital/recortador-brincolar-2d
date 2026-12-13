@@ -252,7 +252,8 @@ export function mesclarParaBaixo(): void {
   x.drawImage(c.canvas, 0, 0);
   x.globalAlpha = 1;
   pose.camadas.splice(i, 1);
-  for (const f of pose.camadas) if (f.paiId === c.id) f.paiId = baixo.id;
+  // filhos da camada mesclada passam para a de baixo; a de baixo herda o pai da mesclada se era filha dela
+  for (const f of pose.camadas) if (f.paiId === c.id) f.paiId = f === baixo ? c.paiId : baixo.id;
   estado.camadaId = baixo.id;
   avisar('estrutura', 'documento');
 }
