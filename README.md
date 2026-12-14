@@ -43,6 +43,9 @@ Atalhos: **F1** dentro da ferramenta.
 - **🎬 Exportar para animação (Shift+Ctrl+E)**: ZIP com atlas por pose (WebP para web, PNG para desktop), `personagem.json`,
   `descricao.md`, prévias, rabiscos e o `.brincolar`. É este arquivo que vai para gerar a página de prévia das animações.
 
+- **👁 Ver limpo (V)**: só o desenho, sem regiões, pivôs, alfinetes e seleção; o zoom continua funcionando e **B** troca o fundo
+  (xadrez, branco, cinza, preto, magenta) para achar manchas e franjas.
+
 Tamanho de letras, ícones e pontos da caneta: **Ver → Tamanho da interface** (100% a 150%).
 
 ## Rodar no computador

@@ -106,6 +106,8 @@ function menus(): [string, ItemMenu[]][] {
       { rotulo: 'Mostrar pivôs', marcado: () => estado.mostrarPivos, acao: () => { estado.mostrarPivos = !estado.mostrarPivos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Mostrar regiões (caminhos)', marcado: () => estado.mostrarCaminhos, acao: () => { estado.mostrarCaminhos = !estado.mostrarCaminhos; ctx.visao.pedirDesenho(); } },
       { rotulo: 'Prévia do rig', marcado: () => estado.modoRig, acao: () => cmd.alternarRig() },
+      { rotulo: '👁 Ver limpo (sem marcações)', atalho: 'V', marcado: () => estado.verLimpo, acao: () => cmd.alternarVerLimpo() },
+      { rotulo: 'Ver limpo: trocar o fundo', atalho: 'B', acao: () => cmd.trocarFundoLimpo() },
       { rotulo: 'Mostrar alfinetes', marcado: () => estado.mostrarAlfinetes, acao: () => { estado.mostrarAlfinetes = !estado.mostrarAlfinetes; ctx.visao.pedirDesenho(); } },
       { sep: true },
       ...[1, 1.15, 1.3, 1.5].map(k => ({ rotulo: `Tamanho da interface: ${Math.round(k * 100)}%`, marcado: () => Math.abs(estado.escalaUI - k) < 0.01, acao: () => aplicarEscala(k) })),
@@ -224,6 +226,8 @@ export function ligarAtalhos(): void {
       op.tamanho = Math.max(1, Math.min(400, op.tamanho + (e.key === ']' ? passo : -passo)));
       return executar(() => avisar('ferramenta'));
     }
+    if (k === 'v' && !e.shiftKey) return executar(() => cmd.alternarVerLimpo());
+    if (k === 'b' && !e.shiftKey && estado.verLimpo) return executar(() => cmd.trocarFundoLimpo());
     if (k === 'x' && !e.shiftKey) return executar(trocarCores);
     if (k === 'd' && !e.shiftKey) return executar(coresPadrao);
     // atalhos de ferramenta

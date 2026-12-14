@@ -57,6 +57,10 @@ export const estado = {
   mostrarPivos: true,
   mostrarCaminhos: true,
   mostrarAlfinetes: true,
+  /** "Ver limpo": esconde regiões, pivôs, alfinetes, seleção e marcas das ferramentas (só o desenho) */
+  verLimpo: false,
+  /** fundo usado no Ver limpo: xadrez ou uma cor (ajuda a achar franjas e manchas) */
+  fundoLimpo: 'xadrez' as 'xadrez' | string,
   sincronizarOlhos: true,
   /** prévia de piscada/fala: transformação temporária por camada (não é salva) */
   previa: new Map<string, { sy?: number; cy?: number; recorte?: number; y0?: number; y1?: number }>(),

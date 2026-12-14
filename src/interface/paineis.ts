@@ -86,11 +86,12 @@ export function montarAbasPoses(alvo: HTMLElement): void {
       el('span', { class: 'chip-camada', title: 'Camada onde as ferramentas de desenho agem' }, 'Camada: ', el('b', {}, ativa ? ativa.nome : '—')),
       el('button', { title: 'Importar imagem para esta pose', onclick: () => void cmd.importarPoses(estado.poseId) }, 'Importar…'),
       el('button', { title: 'Cria uma pose nova espelhada a partir desta', onclick: () => cmd.espelharPoseAtiva() }, 'Espelhar'),
+      el('button', { class: estado.verLimpo ? 'ligado' : '', title: 'Ver só o desenho, sem regiões, pivôs e alfinetes (V). No modo limpo, B troca o fundo.', onclick: () => cmd.alternarVerLimpo() }, '👁 Ver limpo'),
       el('button', { title: 'Descrever as animações e rabiscar referências', onclick: () => void abrirAnimacoes() }, '🎬 Animações'),
       el('button', { class: estado.modoRig ? 'ligado' : '', title: 'Testar a montagem girando as peças', onclick: () => cmd.alternarRig() }, estado.modoRig ? '● Prévia do rig' : 'Prévia do rig'),
     ));
   };
-  ouvir('pose', desenhar); ouvir('projeto', desenhar); ouvir('estrutura', desenhar); ouvir('rig', desenhar);
+  ouvir('pose', desenhar); ouvir('projeto', desenhar); ouvir('estrutura', desenhar); ouvir('rig', desenhar); ouvir('ferramenta', desenhar);
   desenhar();
 }
 

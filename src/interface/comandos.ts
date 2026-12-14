@@ -495,13 +495,33 @@ export function definirPai(id: string, paiId: string | null): boolean {
   return true;
 }
 
+// ---------- ver limpo ----------
+const FUNDOS_LIMPO = ['xadrez', '#ffffff', '#7a7a7a', '#000000', '#ff00ff'];
+const NOME_FUNDO: Record<string, string> = { xadrez: 'xadrez', '#ffffff': 'branco', '#7a7a7a': 'cinza', '#000000': 'preto', '#ff00ff': 'magenta' };
+
+/** Mostra só o desenho (sem regiões, pivôs, alfinetes, seleção). Zoom continua funcionando. */
+export function alternarVerLimpo(): void {
+  estado.verLimpo = !estado.verLimpo;
+  avisar('ferramenta');
+  ctx.visao.pedirDesenho();
+  mostrarAviso(estado.verLimpo ? 'Ver limpo: só o desenho. V volta; B troca o fundo; Ctrl+roda dá zoom.' : 'Marcações de volta.');
+}
+
+export function trocarFundoLimpo(): void {
+  if (!estado.verLimpo) { estado.verLimpo = true; avisar('ferramenta'); }
+  const i = FUNDOS_LIMPO.indexOf(estado.fundoLimpo);
+  estado.fundoLimpo = FUNDOS_LIMPO[(i + 1) % FUNDOS_LIMPO.length];
+  ctx.visao.pedirDesenho();
+  mostrarAviso(`Fundo: ${NOME_FUNDO[estado.fundoLimpo]}`);
+}
+
 // ---------- ajuda ----------
 export function mostrarAtalhos(): void {
   const linhas: [string, string][] = [
     ['M', 'Mover'], ['Shift+T', 'Transformar'], ['R / E / F', 'Seleção retângulo / elipse / laço'], ['U', 'Varinha mágica'],
     ['Shift+O', 'Selecionar por cor'], ['B', 'Caneta Bézier'], ['P / N', 'Pincel / Lápis'], ['Shift+E', 'Borracha'],
     ['Shift+B', 'Balde'], ['Y', 'Pincel Restaurar do original'], ['K', 'Alfinete (comentário)'], ['Shift+Ctrl+E', 'Exportar para animação'], ['O', 'Conta-gotas'], ['A', 'Pivô'], ['Z', 'Lupa'], ['[ e ]', 'Diminuir / aumentar pincel'],
-    ['X', 'Trocar cores'], ['D', 'Cores padrão'], ['Ctrl+Z / Ctrl+Y', 'Desfazer / refazer'], ['Ctrl+A', 'Selecionar tudo'],
+    ['V', 'Ver limpo (sem marcações)'], ['B (no Ver limpo)', 'Trocar o fundo'], ['X', 'Trocar cores'], ['D', 'Cores padrão'], ['Ctrl+Z / Ctrl+Y', 'Desfazer / refazer'], ['Ctrl+A', 'Selecionar tudo'],
     ['Shift+Ctrl+A', 'Nenhuma seleção'], ['Ctrl+I', 'Inverter seleção'], ['Ctrl+C / X / V', 'Copiar / recortar / colar como camada'],
     ['Delete', 'Limpar seleção na camada'], ['Ctrl+, / Ctrl+.', 'Preencher com cor de frente / fundo'],
     ['Shift+Ctrl+N', 'Nova camada'], ['Shift+Ctrl+D', 'Duplicar camada'], ['Ctrl+R', '✂ Nova peça (assistente)'],

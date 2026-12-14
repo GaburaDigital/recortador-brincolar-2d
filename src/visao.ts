@@ -139,7 +139,7 @@ export class Visao {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // fundo xadrez (transparência)
     ctx.save();
-    ctx.fillStyle = this.xadrez();
+    ctx.fillStyle = estado.verLimpo && estado.fundoLimpo !== 'xadrez' ? estado.fundoLimpo : this.xadrez();
     ctx.fillRect(this.panX, this.panY, pose.largura * this.zoom, pose.altura * this.zoom);
     ctx.restore();
 
@@ -172,7 +172,7 @@ export class Visao {
 
     // formigas da seleção
     const sel = estado.selecao;
-    if (!sel.vazia() && sel.formigasA && sel.formigasB) {
+    if (!estado.verLimpo && !sel.vazia() && sel.formigasA && sel.formigasB) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.fase ? sel.formigasA : sel.formigasB, 0, 0);
     }
@@ -184,6 +184,7 @@ export class Visao {
     ctx.strokeRect(this.panX - 0.5, this.panY - 0.5, pose.largura * this.zoom + 1, pose.altura * this.zoom + 1);
 
     // caminhos (regiões) em linha fina quando a caneta não está ativa
+    if (estado.verLimpo) { this.desenharSeloLimpo(); return; }
     if (estado.mostrarCaminhos && this.ferramenta?.nome !== 'bezier' && !estado.modoRig) {
       ctx.save();
       for (const cam of pose.caminhos) {
@@ -201,6 +202,21 @@ export class Visao {
     if (estado.mostrarAlfinetes || estado.ferramenta === 'alfinete') this.desenharAlfinetes();
 
     this.ferramenta?.desenharSobreposicao?.(ctx, this);
+  }
+
+  /** Aviso discreto no canto enquanto o Ver limpo está ligado. */
+  private desenharSeloLimpo(): void {
+    const ctx = this.ctx;
+    const k = estado.escalaUI;
+    const txt = 'Ver limpo · V sai · B troca o fundo';
+    ctx.save();
+    ctx.font = `${Math.round(12 * k)}px sans-serif`;
+    const l = ctx.measureText(txt).width + 16 * k;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(10, 10, l, 24 * k);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(txt, 10 + 8 * k, 10 + 16 * k);
+    ctx.restore();
   }
 
   /** Alfinetes numerados (comentários presos num ponto do desenho). */
