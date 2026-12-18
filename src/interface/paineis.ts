@@ -108,7 +108,8 @@ export function montarCamadas(alvo: HTMLElement): void {
     el('button', { title: 'Subir', onclick: () => cmd.moverCamada('subir') }, '▲'),
     el('button', { title: 'Descer', onclick: () => cmd.moverCamada('descer') }, '▼'),
     el('button', { title: 'Espelhar na horizontal', onclick: () => cmd.espelhar(true) }, '⇋'),
-    el('button', { title: 'Mesclar para baixo', onclick: () => cmd.mesclarParaBaixo() }, 'Mesclar'),
+    el('button', { title: 'Mesclar para baixo', onclick: () => void cmd.mesclarParaBaixo() }, 'Mesclar'),
+    el('button', { title: 'Mesclar no pai: cola esta camada na peça-pai (ex.: um pedaço da bochecha na cabeça)', onclick: () => cmd.mesclarNoPai() }, 'No pai'),
     el('button', { title: 'Apagar camada', onclick: () => void cmd.apagarCamada() }, '🗑'),
   );
   alvo.append(topo, lista, botoes);

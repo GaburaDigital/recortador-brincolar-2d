@@ -7,6 +7,8 @@ import { abrirDialogo, el, escolherArquivos, perguntarTexto, confirmar, controle
 import { dialogoImportar, adivinharPose } from './importar';
 import { mostrarAviso } from './avisos';
 import { abrirBrincolar, gerarBrincolar, gerarZipExportacao, lerAutoSalvo, apagarAutoSalvo } from '../arquivo';
+import { pixelsEfetivos, copiaEfetiva, colideComCortes } from '../efetivo';
+import type { Camada } from '../tipos';
 import { baixarBlob, blobParaCanvas, clonarCanvas, criarCanvas, ctx2d, expandirMascara, limitesAlfa, paraIdAscii } from '../util';
 import { duplicarMembro, membroCompleto, type OpcoesDuplicarTras, espelharPose, importarDesenho, taparBuraco, duplicarCamada, espelharCamada, trazerDoOriginal, camadaDoOriginal } from '../pecas';
 import { pecaDaRegiaoAtual } from './assistentePeca';
@@ -239,23 +241,70 @@ export function reordenarCamada(id: string, novoIndice: number): void {
   avisar('estrutura', 'documento');
 }
 
-export function mesclarParaBaixo(): void {
+/**
+ * Cola os pixels de `c` (como aparecem, já com os cortes) em `alvo` e tira `c` da pose.
+ * Olhos e boca ficam de fora: têm uma imagem por versão, e colar só na versão atual
+ * faria o desenho sumir ou aparecer no lugar errado quando a expressão troca.
+ */
+function juntarCamadas(c: Camada, alvo: Camada, descricao: string): void {
+  const pose = poseAtiva();
+  registrar(descricao, [alvo.id]);
+  const pix = pixelsEfetivos(c, pose);
+  // se o alvo tem um corte onde o desenho vai ser colado, o corte apagaria a colagem:
+  // "assa" os cortes do alvo antes (o original da pose continua guardado para o pincel Restaurar)
+  if (colideComCortes(alvo, pose, pix)) {
+    const ef = copiaEfetiva(alvo, pose);
+    const xa = ctx2d(alvo.canvas);
+    xa.save(); xa.globalCompositeOperation = 'copy'; xa.drawImage(ef, 0, 0); xa.restore();
+    alvo.cortes = [];
+  }
+  const x = ctx2d(alvo.canvas);
+  x.globalAlpha = c.opacidade;
+  x.drawImage(pix, 0, 0);
+  x.globalAlpha = 1;
+  pose.camadas.splice(pose.camadas.indexOf(c), 1);
+  // filhos da camada mesclada passam para o alvo; o alvo herda o pai da mesclada se era filho dela
+  for (const f of pose.camadas) if (f.paiId === c.id) f.paiId = f === alvo ? c.paiId : alvo.id;
+  estado.camadaId = alvo.id;
+  avisar('estrutura', 'documento');
+  mostrarAviso(`"${c.nome}" colada em "${alvo.nome}".`, 'ok');
+}
+
+const NOME_SLOT: Record<string, string> = { olho_esq: 'olho', olho_dir: 'olho', boca: 'boca' };
+
+export async function mesclarParaBaixo(): Promise<void> {
   const c = exigirCamada();
   if (!c) return;
   const pose = poseAtiva();
   const i = pose.camadas.indexOf(c);
+  if (c.expressao) { mostrarAviso(`"${c.nome}" é um ${NOME_SLOT[c.expressao.slot] ?? 'rosto'} com 5 versões e não pode ser mesclada.`); return; }
   if (i === 0) { mostrarAviso('Não há camada abaixo.'); return; }
   const baixo = pose.camadas[i - 1];
-  registrar('Mesclar para baixo', [baixo.id]);
-  const x = ctx2d(baixo.canvas);
-  x.globalAlpha = c.opacidade;
-  x.drawImage(c.canvas, 0, 0);
-  x.globalAlpha = 1;
-  pose.camadas.splice(i, 1);
-  // filhos da camada mesclada passam para a de baixo; a de baixo herda o pai da mesclada se era filha dela
-  for (const f of pose.camadas) if (f.paiId === c.id) f.paiId = f === baixo ? c.paiId : baixo.id;
-  estado.camadaId = baixo.id;
-  avisar('estrutura', 'documento');
+  if (baixo.expressao) {
+    // caso comum: um pedaço desenhado no rosto, logo acima da boca/olho na lista, mas que é da cabeça
+    const pai = c.paiId ? pose.camadas.find(x => x.id === c.paiId) : null;
+    if (pai && !pai.expressao && await confirmar('Mesclar',
+      `A camada abaixo é "${baixo.nome}", que tem 5 versões: colar nela poria "${c.nome}" só na versão atual. ` +
+      `Quer colar em "${pai.nome}" (o pai) no lugar?`, `Colar em "${pai.nome}"`)) {
+      juntarCamadas(c, pai, 'Mesclar no pai');
+    } else if (!pai || pai.expressao) {
+      mostrarAviso(`A camada abaixo é "${baixo.nome}" (5 versões). Mova "${c.nome}" para cima da camada onde quer colar e mescle de novo.`);
+    }
+    return;
+  }
+  juntarCamadas(c, baixo, 'Mesclar para baixo');
+}
+
+/** Cola a camada na peça-pai (ex.: um pedaço da bochecha na cabeça), esteja onde estiver na lista. */
+export function mesclarNoPai(): void {
+  const c = exigirCamada();
+  if (!c) return;
+  const pose = poseAtiva();
+  if (c.expressao) { mostrarAviso(`"${c.nome}" tem 5 versões e não pode ser mesclada.`); return; }
+  const pai = c.paiId ? pose.camadas.find(x => x.id === c.paiId) : null;
+  if (!pai) { mostrarAviso(`"${c.nome}" não tem pai. Escolha o pai dela no painel da peça, ou use Mesclar para baixo.`); return; }
+  if (pai.expressao) { mostrarAviso(`O pai de "${c.nome}" é "${pai.nome}", que tem 5 versões: não dá para colar nele.`); return; }
+  juntarCamadas(c, pai, 'Mesclar no pai');
 }
 
 export function alfaParaSelecao(): void {

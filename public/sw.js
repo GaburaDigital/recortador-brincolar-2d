@@ -1,6 +1,6 @@
 // Service worker: guarda os arquivos da ferramenta para ela abrir sem internet.
 // Estratégia "rede primeiro": online sempre pega a versão nova; offline usa a cópia guardada.
-const CACHE = 'recortador-brincolar-2d-v1';
+const CACHE = 'recortador-brincolar-2d-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 

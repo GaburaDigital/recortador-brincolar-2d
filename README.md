@@ -25,6 +25,9 @@ Funciona offline depois da primeira visita (pode instalar como app pelo ícone d
 - **Desenho estilo GIMP**: pincel com pressão da mesa (curva, mínimo, estabilizador, teste de pressão, predefinições),
   lápis, borracha, balde, conta-gotas, mover, transformar (escala/giro/espelho), seleções retângulo/elipse/laço/varinha/por cor,
   travar transparência, opacidade, copiar/colar como camada (inclusive entre poses).
+- **Mesclar**: "Mesclar para baixo" cola a camada na de baixo da lista; "No pai" cola na peça-pai (ex.: um pedaço da
+  bochecha na cabeça), esteja onde estiver na lista. Olhos e boca (5 versões) nunca recebem nem viram mescla:
+  se a camada de baixo for um olho ou a boca, a ferramenta oferece colar no pai. A colagem sobrevive aos cortes da peça.
 - **Reaproveitar peças**: "Duplicar para trás" (perna/braço escondido) já escurecido e deslocado; espelhar camada; espelhar a pose inteira.
 - **Hierarquia pai/filho independente da ordem de desenho**, pivôs e **prévia do rig** (girar peças, balançar tudo).
 - **Comentários** no personagem, na pose e em cada peça.

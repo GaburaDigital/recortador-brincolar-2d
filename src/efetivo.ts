@@ -44,6 +44,21 @@ export function copiaEfetiva(c: Camada, pose: Pose): HTMLCanvasElement {
   return n;
 }
 
+/** Algum pixel de `pix` cairia dentro de um corte de `c`? (o corte apagaria o que for colado ali) */
+export function colideComCortes(c: Camada, pose: Pose, pix: HTMLCanvasElement): boolean {
+  const cortes = cortesValidos(c, pose);
+  if (!cortes.length) return false;
+  const m = criarCanvas(c.canvas.width, c.canvas.height);
+  const x = ctx2d(m);
+  x.fillStyle = '#000';
+  for (const k of cortes) { x.beginPath(); tracarCaminho(x, { ...k, fechado: true }); x.fill(); }
+  x.globalCompositeOperation = 'destination-in';
+  x.drawImage(pix, 0, 0);
+  const d = x.getImageData(0, 0, m.width, m.height).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 10) return true;
+  return false;
+}
+
 /** Camadas (da pose) que estão cortadas por este caminho. */
 export function camadasCortadasPor(caminhoId: string, pose: Pose): Camada[] {
   return pose.camadas.filter(c => c.cortes.includes(caminhoId));
